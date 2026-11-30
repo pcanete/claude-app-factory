@@ -94,7 +94,7 @@ export function componerInstrucciones(contexto: ContextoInstrucciones, valor: un
           "- Al terminar, registralo con registrar_iteracion: carpeta, archivos, los datos que pide el proceso, la receta, la skill con su commit y el enlace a la conversación.",
           "- Adjuntar las imágenes es parte de registrar, no un paso opcional: después de registrar_iteracion, adjuntá las láminas o la portada con adjuntar_a_iteracion. Una iteración sin imágenes queda incompleta.",
         ]),
-      "- No crees ni edites procesos ni iteraciones con create_record o update_record.",
+      "- No crees procesos ni iteraciones con create_record, ni cambies un proceso con update_record: se crean con registrar_iteracion y un proceso se mejora con editar_proceso. De una iteración sí podés cambiar el estado, el responsable o el título con update_record; la receta, la skill y la conversación son la foto de esa vez y no se cambian.",
     );
     if (contexto.administraProcesos) partes.push("", ...(contexto.almacen ? PASOS_PARA_CREAR_UN_PROCESO_CON_ALMACEN : PASOS_PARA_CREAR_UN_PROCESO));
   }
