@@ -224,6 +224,8 @@ Las skills tienen que leer sus entradas de `$HOME/.claude/recursos/<nombre>` y n
 de una carpeta compartida, para que funcionen igual en cualquier máquina. Quien edita los
 recursos enlaza esas carpetas a sus originales.
 
+Una iteración es la foto de esa vez: la receta, la skill con su commit y la conversación con que se hizo. La receta viva es del proceso y se mejora en su skill y su ficha; la de la iteración no se reescribe. El estado, el responsable y el título de una iteración sí se cambian, también desde un agente con `update_record`. Una aplicación puede congelar la foto con una regla `before_update` que bloquee si esos campos cambian (operador `changed`).
+
 ## Las herramientas
 
 | Herramienta | Hace |

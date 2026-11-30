@@ -111,6 +111,10 @@ comprobar("con almacén, adjuntar queda sólo para lo que no tiene imágenes",
   conAlmacen.includes("si lo producido no tiene imágenes (un video), adjuntá la portada"), conAlmacen);
 comprobar("sin almacén, sigue el camino de Dropbox", componerInstrucciones({ ...agente, motorDeProcesos: true }, null).includes("conector de Dropbox"));
 
+comprobar("con procesos, el estado de una iteración se puede cambiar", conMotor.includes("De una iteración sí podés cambiar el estado"));
+comprobar("y la foto de cómo se hizo no", conMotor.includes("son la foto de esa vez y no se cambian"));
+comprobar("crear sigue siendo sólo con registrar_iteracion", conMotor.includes("No crees procesos ni iteraciones con create_record"));
+
 const largo = componerInstrucciones(persona, "x".repeat(LIMITE_INSTRUCCIONES * 2));
 comprobar("respeta el límite", largo.length <= LIMITE_INSTRUCCIONES, `largo ${largo.length}`);
 comprobar("avisa que recortó", largo.endsWith("[Instrucciones recortadas: superan el límite de la plataforma.]"));
