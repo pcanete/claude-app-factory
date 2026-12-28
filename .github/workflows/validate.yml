@@ -82,6 +82,10 @@ jobs:
       - name: MCP server instructions compose per role
         working-directory: /tmp/reference-app
         run: node --experimental-strip-types scripts/test-mcp-instructions.mjs
+      # Un respaldo que deja de hacerse no avisa solo: la aplicación tiene que notarlo.
+      - name: A missing backup is reported, and only when it is missing
+        working-directory: /tmp/reference-app
+        run: node --experimental-strip-types scripts/test-respaldo.mjs
       # Sin marca, el cliente pide confirmación hasta para leer; con una marca equivocada, una
       # herramienta que escribe se ejecuta sin preguntar.
       - name: Every MCP tool declares what it does with the data
@@ -193,6 +197,13 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
         run: pnpm db:smoke
+
+      # El paso final del respaldo, contra esta base: lo que anota lo lee la aplicación.
+      - name: A verified backup is recorded, and again the next day
+        working-directory: /tmp/reference-app
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
+        run: node scripts/registrar-respaldo.mjs && node scripts/registrar-respaldo.mjs
 
       # La matriz de alcance ejerce el repositorio real con dos identidades distintas
       # contra esta base. Es la unica prueba que responde "puede Ana ver lo de Bruno":

@@ -81,3 +81,13 @@ jobs:
           path: backup/dump.sql.gz
           retention-days: 90
           if-no-files-found: error
+
+      # Lo último, y sólo si todo lo anterior salió bien: sin esta anotación, a las 48 horas
+      # la aplicación le avisa a quien administra que falta el respaldo.
+      - name: Record the verified backup
+        env:
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+        run: |
+          npm install pg@8 --no-save --silent
+          DATABASE_URL="$DATABASE_URL_DIRECT" node scripts/registrar-respaldo.mjs

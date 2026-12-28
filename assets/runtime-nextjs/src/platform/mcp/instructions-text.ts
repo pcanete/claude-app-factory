@@ -27,6 +27,8 @@ export type ContextoInstrucciones = {
   administraProcesos?: boolean;
   /** Si la aplicación guarda lo producido en su almacén propio: entonces Dropbox no se exige. */
   almacen?: boolean;
+  /** Algo que quien administra tiene que saber ya, como un respaldo que falta. */
+  aviso?: string | null;
 };
 
 /**
@@ -66,6 +68,8 @@ export function componerInstrucciones(contexto: ContextoInstrucciones, valor: un
     `Estás conectado a «${contexto.aplicacion}»${contexto.descripcion ? `: ${contexto.descripcion}` : ""}.`,
     `Operás como ${quien}.`,
   ];
+  // Arriba de todo: hay clientes que recortan las instrucciones largas.
+  if (contexto.aviso) partes.push(`AVISO: ${contexto.aviso} Decíselo a la persona en tu primera respuesta, una sola vez, y seguí con lo que te pidió.`);
   // Sin esto una IA no puede completar un campo de persona con su propio nombre: no
   // hay herramienta que responda "quién soy", y el identificador no se adivina.
   if (contexto.persona) {

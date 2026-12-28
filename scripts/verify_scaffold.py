@@ -108,6 +108,7 @@ EXPECTED_FILES = {
     "scripts/apply-migrations.mjs",
     "scripts/destructive-guard.mjs",
     "scripts/prune-audit.mjs",
+    "scripts/registrar-respaldo.mjs",
     "scripts/test-record-access.mjs",
     "src/lib/record-access.ts",
     "src/platform/mcp/connection.ts",
