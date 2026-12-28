@@ -1,5 +1,6 @@
 import "server-only";
 import { getSetting } from "@/platform/settings/store";
+import { CLAVE_RESPALDO, NAMESPACE_RESPALDO, respaldoAtrasado, textoDeRespaldoAtrasado } from "@/lib/respaldo";
 import { runtimeSpec } from "@/lib/spec";
 import type { AgentPrincipal } from "@/platform/mcp/store";
 import { administraProcesos, motorDisponible } from "@/platform/processes/engine";
@@ -31,6 +32,16 @@ export async function instruccionesPara(principal: AgentPrincipal) {
   } catch (error) {
     console.error("No se pudieron leer las instrucciones MCP", error);
   }
+  // Quien administra trabaja más desde su IA que desde el panel: el aviso va a los dos lados.
+  let aviso: string | null = null;
+  if (administraProcesos(principal)) {
+    try {
+      const atraso = respaldoAtrasado((await getSetting(NAMESPACE_RESPALDO, CLAVE_RESPALDO))?.value);
+      if (atraso) aviso = `falta el respaldo de esta aplicación. ${textoDeRespaldoAtrasado(atraso, runtimeSpec.app.locale)}`;
+    } catch (error) {
+      console.error("No se pudo leer la fecha del último respaldo", error);
+    }
+  }
   const rolEtiqueta = runtimeSpec.roles.find((rol) => rol.key === principal.roleKey)?.label ?? principal.roleKey;
   return componerInstrucciones(
     {
@@ -44,6 +55,7 @@ export async function instruccionesPara(principal: AgentPrincipal) {
       motorDeProcesos: motorDisponible(),
       administraProcesos: motorDisponible() && administraProcesos(principal),
       almacen: almacenConfigurado(),
+      aviso,
     },
     valor,
   );

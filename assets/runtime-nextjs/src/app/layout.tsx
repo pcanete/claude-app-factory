@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { AvisoDeRespaldo } from "@/components/aviso-de-respaldo";
 import { Sidebar } from "@/components/sidebar";
 import { clerkAuthConfigured } from "@/platform/auth/config";
 import { runtimeSpec } from "@/lib/spec";
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body>
         <div className="app-shell">
           <Sidebar />
-          <main className="main">{children}</main>
+          <main className="main"><AvisoDeRespaldo />{children}</main>
         </div>
       </body>
     </html>

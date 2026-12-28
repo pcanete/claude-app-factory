@@ -115,6 +115,11 @@ comprobar("con procesos, el estado de una iteración se puede cambiar", conMotor
 comprobar("y la foto de cómo se hizo no", conMotor.includes("son la foto de esa vez y no se cambian"));
 comprobar("crear sigue siendo sólo con registrar_iteracion", conMotor.includes("No crees procesos ni iteraciones con create_record"));
 
+const conAviso = componerInstrucciones({ ...persona, aviso: "falta el respaldo." }, "general");
+comprobar("un aviso va antes que todo lo demás", conAviso.indexOf("AVISO: falta el respaldo.") > 0
+  && conAviso.indexOf("AVISO") < conAviso.indexOf("list_entities"));
+comprobar("sin aviso no se menciona", !componerInstrucciones(persona, "general").includes("AVISO"));
+
 const largo = componerInstrucciones(persona, "x".repeat(LIMITE_INSTRUCCIONES * 2));
 comprobar("respeta el límite", largo.length <= LIMITE_INSTRUCCIONES, `largo ${largo.length}`);
 comprobar("avisa que recortó", largo.endsWith("[Instrucciones recortadas: superan el límite de la plataforma.]"));
