@@ -281,3 +281,18 @@ Hay que hacer tres cosas, en este orden:
 3. Actualizar la plataforma con `update_platform.py`, y borrar a mano las pantallas que ya no
    existen (`src/app/pendientes`, `src/app/trabajo`) y los archivos de `src/platform/processes/`
    que la 2.0 no trae.
+
+## De quién es cada proceso (opcional)
+
+Un proceso puede pertenecer a otro registro: un cliente, un área, una marca. Se declara en la
+AppSpec con una relación `belongs_to` en la entidad `proceso`; si hay más de una, vale la
+primera. Con eso:
+
+- crear un proceso exige a quién pertenece, y no se puede guardar sin eso. Por MCP se pide con
+  la clave de la relación, por nombre exacto o por id;
+- la página de Procesos los agrupa y filtra;
+- la ficha de ese registro muestra sus procesos y sus últimas iteraciones.
+
+Una iteración no tiene dueño propio: es del dueño de su proceso. Para sumarlo a una aplicación
+que ya tiene procesos, la relación entra como opcional (`required: false`) y después se asigna
+cada uno con `editar_proceso`.

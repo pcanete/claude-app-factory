@@ -1347,6 +1347,16 @@ export async function mejorarProceso(agent: AgentPrincipal, proceso: string, cam
   const familia = await familiaPedida(proceso, quien);
   const actual = vigente(await procesosDeLaFamilia(familia, quien));
   if (!actual) throw new Error(`No hay ningún proceso «${proceso}».`);
+  // Cambiar sólo de quién es no reescribe la ficha: sirve también para un proceso viejo o
+  // retirado, que no pasaría la comprobación de que esté completo.
+  if (cambios.dueno && Object.entries(cambios).every(([clave, valor]) => clave === "dueno" || valor === undefined)) {
+    const dueno = await duenoAEscribir(cambios.dueno, actual, quien);
+    if (Object.keys(dueno).length) {
+      await withTransaction((client) => actualizarProceso({ agent, quien, client }, actual, dueno));
+      revalidateAfterWrite("proceso", String(actual.id));
+      return { proceso: String(actual.id), mensaje: "Proceso guardado." };
+    }
+  }
   const definicion = definicionDe(actual);
   return editarProceso(agent, familia, {
     nombre: cambios.nombre ?? nombreDeFamilia(actual.nombre),
