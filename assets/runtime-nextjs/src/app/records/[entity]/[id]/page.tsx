@@ -16,6 +16,10 @@ import { getEntity, relationFields, runtimeSpec, type EntitySpec, type FieldSpec
 import type { RecordAccessContext } from "@/lib/record-access";
 import type { RuntimeUser } from "@/lib/auth-types";
 import { TextoLargo } from "@/components/texto-largo";
+import { ProcesosDelRegistro } from "@/components/procesos-del-registro";
+import { canManageUsers } from "@/lib/auth";
+import { USER_SCOPES } from "@/platform/mcp/store";
+import { procesosDelRegistro } from "@/platform/processes/engine";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +36,11 @@ function valorLegible(field: FieldSpec, valor: unknown) {
  * Lo relacionado: cada entidad que apunta a este registro, como línea de tiempo con lo
  * último al final. Sólo las que quien mira puede leer, y con su mismo alcance por registro.
  */
-async function relacionados(entity: EntitySpec, id: string, user: RuntimeUser, access: RecordAccessContext) {
+async function relacionados(entity: EntitySpec, id: string, user: RuntimeUser, access: RecordAccessContext, sinProcesos: boolean) {
   const hijas = entidadesHijas(runtimeSpec.entities, entity.key)
-    .filter(({ entidad }) => hasPermission(user, entidad.key, "read"));
+    .filter(({ entidad }) => hasPermission(user, entidad.key, "read"))
+    // Los procesos de este registro tienen su propia sección: no se crean ni se editan a mano.
+    .filter(({ entidad }) => !(sinProcesos && entidad.key === "proceso"));
   return Promise.all(hijas.map(async ({ entidad, relacion }) => {
     const hija = getEntity(entidad.key)!;
     const registros = await listRecords(hija.key, {
@@ -69,11 +75,14 @@ export default async function RecordDetailPage({
   const canDelete = hasPermission(user, entity.key, "delete");
   const canSeeRelationships = canAccessRelationshipOptions(user, entity);
   const attachmentPolicy = resolveAttachmentPolicy(entity);
+  const procesos = hasPermission(user, "proceso", "read") && hasPermission(user, "iteracion", "read")
+    ? await procesosDelRegistro({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" }, entity.key, id)
+    : null;
   const [record, options, attachments, relacionadosDe] = await Promise.all([
     getRecord(entity.key, id, undefined, false, access),
     canSeeRelationships ? relationshipOptions(entity, access) : Promise.resolve({} as Record<string, Array<{ id: string; label: string }>>),
     attachmentPolicy ? listAttachments(entity.key, id) : Promise.resolve([]),
-    relacionados(entity, id, user, access),
+    relacionados(entity, id, user, access, procesos !== null),
   ]);
   if (!record) notFound();
   const deleteAction = deleteRecordAction.bind(null, entity.key, id);
@@ -120,6 +129,8 @@ export default async function RecordDetailPage({
             </section>
           ))}
           {!textos.length && principales.length > 0 && <p className="table-secondary">Sin {principales.map((f) => f.label.toLowerCase()).join(" ni ")}.</p>}
+
+          {procesos && <ProcesosDelRegistro nuevoHref={canManageUsers(user) ? `/procesos/nuevo?dueno=${encodeURIComponent(id)}` : null} procesos={procesos} />}
 
           {relacionadosDe.map(({ entidad, relacion, registros, puedeCrear }) => {
             const linea = camposDeLinea(entidad);

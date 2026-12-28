@@ -77,6 +77,7 @@ export async function guardarProcesoAction(formData: FormData) {
 
   const datos = {
     nombre: texto(formData, "nombre") ?? "",
+    dueno: texto(formData, "dueno"),
     ficha,
     metodo: texto(formData, "metodo"),
     requisitos: requisitos.requisitos,

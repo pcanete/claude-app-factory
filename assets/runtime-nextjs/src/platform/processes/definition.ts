@@ -107,6 +107,8 @@ export type Receta = {
   prompts?: string[];
   herramientas: string[];
   modelo: string;
+  /** Desde dónde se hizo. Las iteraciones anteriores al 2026-12-16 no lo tienen. */
+  entorno?: "claude_code" | "claude_ai" | "codex" | "chatgpt" | "otro";
   decisiones: string[];
   descartes?: string[];
 };
@@ -640,8 +642,8 @@ export function guiaDeProceso(entrada: {
   partes.push(
     "",
     entrada.almacen
-      ? "Llamá registrar_iteracion con la receta (pasos, prompts que funcionaron, herramientas, modelo, decisiones, descartes), la skill con su commit y el enlace a esta conversación. Después subí lo producido y adjuntá las láminas: registrar no termina hasta que la iteración está completa."
-      : "Llamá registrar_iteracion con la carpeta, la lista de archivos comprobados, la receta (pasos, prompts que funcionaron, herramientas, modelo, decisiones, descartes), la skill con su commit y el enlace a esta conversación.",
+      ? "Llamá registrar_iteracion con la receta (pasos, prompts que funcionaron, herramientas, modelo, entorno, decisiones, descartes), la skill con su commit y el enlace a esta conversación. Después subí lo producido y adjuntá las láminas: registrar no termina hasta que la iteración está completa."
+      : "Llamá registrar_iteracion con la carpeta, la lista de archivos comprobados, la receta (pasos, prompts que funcionaron, herramientas, modelo, entorno, decisiones, descartes), la skill con su commit y el enlace a esta conversación.",
   );
   if (registro.length) {
     partes.push("", "Este proceso pide además estos datos, en «datos»:", "", lista(registro.map((c) => `${c.clave}: ${c.descripcion}${c.requerido === false ? " (opcional)" : ""}`)));
@@ -653,7 +655,7 @@ export function guiaDeProceso(entrada: {
     for (const reciente of entrada.recientes) {
       const receta = esObjeto(reciente.receta) ? reciente.receta : {};
       partes.push("", `### ${reciente.titulo}`);
-      const detalle = [typeof receta.modelo === "string" ? `Con ${receta.modelo}` : null, reciente.skill ? `skill ${reciente.skill}` : null].filter(Boolean);
+      const detalle = [typeof receta.modelo === "string" ? `Con ${receta.modelo}${typeof receta.entorno === "string" ? ` en ${receta.entorno}` : ""}` : null, reciente.skill ? `skill ${reciente.skill}` : null].filter(Boolean);
       if (detalle.length) partes.push(`${detalle.join(", ")}.`);
       if (listaDeTextos(receta.pasos)) partes.push(lista(receta.pasos, true));
       if (listaDeTextos(receta.prompts) && receta.prompts.length) {
@@ -670,4 +672,54 @@ export function guiaDeProceso(entrada: {
     }
   }
   return partes.join("\n");
+}
+
+/**
+ * Un momento como número, para ordenar. La base devuelve fechas como `Date`, y compararlas
+ * como texto las ordena por el nombre del día («Wed…» antes que «Mon…»). Vacía o ilegible: 0.
+ */
+export function momento(valor: unknown) {
+  const ms = valor ? new Date(valor as string | number | Date).valueOf() : 0;
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+// ---------------------------------------------------------------------------------------
+// De quién es un proceso
+// ---------------------------------------------------------------------------------------
+
+/** El registro al que pertenece un proceso, si la AppSpec relaciona `proceso` con otra entidad. */
+export type Dueno = { id: string; nombre: string };
+
+/**
+ * Encuentra una opción por su id o por su nombre, sin distinguir mayúsculas ni acentos. No
+ * adivina: un nombre parecido o repetido no se elige, se devuelve lo que se podría haber
+ * querido decir para que quien escribe lo corrija.
+ */
+export function buscarDueno(opciones: ReadonlyArray<{ id: string; label: string }>, pedido: string): { id: string } | { parecidos: string[]; repetido: boolean } {
+  const valor = pedido.trim();
+  const porId = opciones.find((opcion) => opcion.id === valor.toLowerCase());
+  if (porId) return { id: porId.id };
+  const plano = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const buscado = plano(valor);
+  const iguales = opciones.filter((opcion) => plano(opcion.label) === buscado);
+  if (iguales.length === 1) return { id: iguales[0].id };
+  const parecidos = iguales.length
+    ? iguales
+    : opciones.filter((opcion) => buscado.length > 1 && plano(opcion.label).includes(buscado));
+  return { parecidos: parecidos.slice(0, 5).map((opcion) => opcion.label), repetido: iguales.length > 1 };
+}
+
+/**
+ * Agrupa los procesos por aquello a lo que pertenecen, sin cambiar el orden en que llegan:
+ * el grupo de quien tiene lo primero va primero. Los que no tienen dueño, al final.
+ */
+export function agruparPorDueno<P extends { dueno: Dueno | null }>(procesos: readonly P[]): Array<{ dueno: Dueno | null; procesos: P[] }> {
+  const grupos = new Map<string, { dueno: Dueno | null; procesos: P[] }>();
+  for (const proceso of procesos) {
+    const clave = proceso.dueno?.id ?? "";
+    const grupo = grupos.get(clave) ?? { dueno: proceso.dueno, procesos: [] };
+    grupo.procesos.push(proceso);
+    grupos.set(clave, grupo);
+  }
+  return [...grupos.values()].sort((a, b) => Number(!a.dueno) - Number(!b.dueno));
 }
