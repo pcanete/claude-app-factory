@@ -10,11 +10,13 @@ import { almacenConfigurado } from "@/platform/storage/almacen";
  * Requisitos y registro se escriben una línea por elemento, separando las partes con «|»:
  * es lo más corto que una persona puede escribir sin aprender un formato.
  */
-export function FichaForm({ familia, nombre, proceso, cancelarHref }: {
+export function FichaForm({ familia, nombre, proceso, cancelarHref, dueno }: {
   familia?: string;
   nombre?: string;
   proceso?: Definicion | null;
   cancelarHref: string;
+  /** A qué puede pertenecer el proceso. Null si la aplicación no relaciona los procesos con nada. */
+  dueno: { etiqueta: string; opciones: Array<{ id: string; label: string }>; actual?: string } | null;
 }) {
   const ficha = proceso?.ficha;
   // Con almacén propio lo producido se sube a la aplicación: la carpeta es una referencia.
@@ -27,6 +29,16 @@ export function FichaForm({ familia, nombre, proceso, cancelarHref }: {
           <span className="field-label">Nombre *</span>
           <input className="control" defaultValue={nombre ?? ""} maxLength={120} minLength={3} name="nombre" placeholder="Carrusel P3 Negocios" required />
         </label>
+        {dueno && (
+          <label className="field full">
+            <span className="field-label">{dueno.etiqueta} *</span>
+            <select className="control" defaultValue={dueno.actual ?? ""} name="dueno" required>
+              <option disabled value="">Elegir…</option>
+              {dueno.opciones.map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
+            </select>
+            <span className="field-help">De quién es este proceso. Si se adapta para otro, es otro proceso.</span>
+          </label>
+        )}
         <label className="field full">
           <span className="field-label">Qué hace, en una línea *</span>
           <input className="control" defaultValue={ficha?.resumen ?? ""} maxLength={200} name="resumen" placeholder="El negocio de un deportista contado en 9 láminas, con fotos reales." required />

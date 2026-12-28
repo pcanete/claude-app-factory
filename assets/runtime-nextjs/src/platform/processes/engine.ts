@@ -15,7 +15,7 @@ import { recordAuditEvent } from "@/lib/audit";
 import { sql, withTransaction } from "@/lib/db";
 import { enParalelo } from "@/lib/en-paralelo";
 import { recordAccessForAgent, type RecordAccessContext } from "@/lib/record-access";
-import { deleteRecord, getRecord, insertRecord, listRecords, recordInputFromObject, updateRecord } from "@/lib/repository";
+import { deleteRecord, getRecord, insertRecord, listRecords, recordInputFromObject, relationshipOptions, updateRecord } from "@/lib/repository";
 import { revalidateAfterWrite } from "@/lib/revalidation";
 import { applyRules } from "@/lib/rules";
 import { getEntity, relationFields, requireEntity } from "@/lib/spec";
@@ -54,6 +54,7 @@ import { firmarTicket, verificarTicket } from "@/platform/storage/ticket";
 import { applicationUrl } from "@/platform/auth/config";
 import { porNombre, vistaPreviaQueFalta } from "@/platform/storage/vista-previa";
 import {
+  buscarDueno,
   claveDeNombre,
   destinoDeRecurso,
   esCarpetaDeDropbox,
@@ -66,12 +67,14 @@ import {
   guiaDeProceso,
   iteracionIncompleta,
   mensajeDeRegistro,
+  momento,
   nombreDeFamilia,
   quienesSaben,
   resumenCorto,
   skillDeIteracion,
   validarDefinicion,
   type Definicion,
+  type Dueno,
   type Ficha,
   type RecursoParaInstalar,
   type TipoRecurso,
@@ -132,6 +135,21 @@ export function faltantesDelMotor() {
 
 export function motorDisponible() {
   return faltantesDelMotor().length === 0;
+}
+
+/**
+ * A qué pertenece cada proceso, si la AppSpec lo dice: la primera relación `belongs_to` de la
+ * entidad `proceso` (un cliente, un área, una marca). Un proceso no es genérico cuando la
+ * organización lo declara así: al crearlo o guardarlo se exige, el panel los agrupa y la
+ * ficha de ese registro muestra los suyos. Sin la relación, nada de esto existe.
+ *
+ * En la base la relación puede ser opcional —es la única forma de sumarla a una aplicación
+ * que ya tiene procesos—; lo que la vuelve obligatoria es este motor.
+ */
+export function relacionDeDueno() {
+  const entidad = getEntity("proceso");
+  const relacion = entidad ? relationFields(entidad)[0] : undefined;
+  return relacion ? { clave: relacion.key, etiqueta: relacion.label, entidad: relacion.target } : null;
 }
 
 function rolesQueAdministran() {
@@ -232,7 +250,7 @@ async function procesosDeLaFamilia(familia: string, quien: Identidad) {
 
 /** El registro que vale: el publicado más reciente, o el más reciente si están todos retirados. */
 function vigente(procesos: Record<string, unknown>[]) {
-  const ordenados = [...procesos].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const ordenados = [...procesos].sort((a, b) => momento(b.updated_at) - momento(a.updated_at));
   return ordenados.find((p) => p.estado !== "retirado") ?? ordenados[0] ?? null;
 }
 
@@ -259,6 +277,49 @@ function resumenDe(proceso: Record<string, unknown>) {
   return typeof ficha.resumen === "string" && ficha.resumen.trim()
     ? ficha.resumen
     : resumenCorto(proceso.descripcion ?? definicion.proposito, 200);
+}
+
+/** Los valores a escribir para dejar el proceso a nombre de quien corresponde. Vacío: no cambia. */
+async function duenoAEscribir(pedido: string | undefined, actual: Record<string, unknown> | null, quien: Identidad): Promise<Record<string, string>> {
+  const relacion = relacionDeDueno();
+  if (!relacion) return {};
+  const valor = pedido?.trim();
+  if (!valor) {
+    if (actual?.[`${relacion.clave}_id`]) return {};
+    throw new Error(`Al proceso le falta ${relacion.clave}: cada proceso pertenece a un registro de ${requireEntity(relacion.entidad).label_plural}. Mandá su nombre o su id.`);
+  }
+  const opciones = (await relationshipOptions(requireEntity("proceso"), quien.access))[relacion.clave] ?? [];
+  const encontrado = buscarDueno(opciones, valor);
+  if ("id" in encontrado) return { [relacion.clave]: encontrado.id };
+  if (encontrado.repetido) throw new Error(`Hay más de un registro llamado «${valor}» en ${requireEntity(relacion.entidad).label_plural}: mandá su id.`);
+  throw new Error(`No hay «${valor}» en ${requireEntity(relacion.entidad).label_plural}, o no está a tu alcance.${encontrado.parecidos.length ? ` ¿Quisiste decir ${encontrado.parecidos.map((p) => `«${p}»`).join(", ")}?` : ""}`);
+}
+
+/** Para el formulario del panel: a qué puede pertenecer un proceso, o null si no pertenece a nada. */
+export async function opcionesDeDueno(access: RecordAccessContext) {
+  const relacion = relacionDeDueno();
+  if (!relacion) return null;
+  const opciones = (await relationshipOptions(requireEntity("proceso"), access))[relacion.clave] ?? [];
+  return { etiqueta: relacion.etiqueta, opciones };
+}
+
+/** De quién es cada proceso, con su nombre. Uno fuera del alcance de quien mira no se nombra. */
+async function duenosDe(procesos: Record<string, unknown>[], quien: Identidad) {
+  const relacion = relacionDeDueno();
+  const nombres = new Map<string, Dueno>();
+  if (!relacion) return nombres;
+  const entidad = requireEntity(relacion.entidad);
+  const ids = [...new Set(procesos.map((p) => p[`${relacion.clave}_id`]).filter((id): id is string => typeof id === "string"))];
+  await enParalelo(ids, 5, async (id) => {
+    const registro = await getRecord(relacion.entidad, id, undefined, false, quien.access);
+    if (registro) nombres.set(id, { id, nombre: String(registro[entidad.title_field] ?? id) });
+  });
+  return nombres;
+}
+
+function duenoDe(proceso: Record<string, unknown>, duenos: Map<string, Dueno>): Dueno | null {
+  const relacion = relacionDeDueno();
+  return relacion ? duenos.get(String(proceso[`${relacion.clave}_id`] ?? "")) ?? null : null;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -292,7 +353,7 @@ async function imagenesDe(iteracion: string): Promise<Imagen[]> {
   // y a igual nombre, por fecha.
   return adjuntos
     .filter((adjunto) => adjunto.content_type.startsWith("image/"))
-    .sort((a, b) => porNombre(a, b) || String(a.created_at).localeCompare(String(b.created_at)))
+    .sort((a, b) => porNombre(a, b) || momento(a.created_at) - momento(b.created_at))
     .map((adjunto) => ({ id: adjunto.id, nombre: adjunto.original_name, tipo: adjunto.content_type }));
 }
 
@@ -339,7 +400,7 @@ async function iteracionesDe(procesos: Record<string, unknown>[], quien: Identid
     limit: limite,
     access: quien.access,
   })))).flat()
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .sort((a, b) => momento(b.created_at) - momento(a.created_at))
     .slice(0, limite);
   const nombres = await nombresDePersonas(registros.flatMap((r) => [r.autor, r.responsable]));
   const almacen = almacenConfigurado();
@@ -415,6 +476,7 @@ export async function registrarIteracion(agent: AgentPrincipal, entrada: {
   const almacen = almacenConfigurado();
   const faltas = faltasDeIteracion(definicion, entrada, { almacen });
   if (faltas.length) throw new Error(["No se registró. Falta:", ...faltas.map((falta) => `- ${falta}`)].join("\n"));
+  const dueno = proceso ? {} : await duenoAEscribir(entrada.nuevo_proceso!.dueno, null, quien);
 
   const resultado = await withTransaction(async (client) => {
     const escritura: Escritura = { agent, agentEventId, quien, client };
@@ -426,6 +488,7 @@ export async function registrarIteracion(agent: AgentPrincipal, entrada: {
         estado: "publicado",
         descripcion: nuevo.ficha.resumen ?? "",
         definicion: definicionNueva,
+        ...dueno,
       }, "mcp:procesos");
     }
     const id = await crear(escritura, "iteracion", {
@@ -1064,7 +1127,7 @@ async function quienesSabenDe(procesos: Record<string, unknown>[], quien: Identi
     direction: "asc",
     limit: 1000,
     access: quien.access,
-  })))).flat().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  })))).flat().sort((a, b) => momento(a.created_at) - momento(b.created_at));
   const ids = quienesSaben(registros);
   const nombres = await nombresDePersonas(ids);
   return [...new Set(ids.map((id) => nombres.get(id)).filter((n): n is string => Boolean(n)))];
@@ -1078,6 +1141,7 @@ export async function iteracionesDeProceso(agent: AgentPrincipal, proceso: strin
     familia,
     proceso: String(actual.id),
     nombre: nombreDeFamilia(actual.nombre),
+    dueno: duenoDe(actual, await duenosDe([actual], quien)),
     estado: String(actual.estado),
     resumen: resumenDe(actual),
     ficha: definicion.ficha ?? null,
@@ -1086,6 +1150,8 @@ export async function iteracionesDeProceso(agent: AgentPrincipal, proceso: strin
     registro: definicion.registro ?? [],
     carpeta: definicion.carpeta ?? null,
     recursos: await recursosPublicados(definicion.recursos ?? []),
+    // Los nombres tal como los declara el proceso, publicados o no: es lo que edita el formulario.
+    recursosDeclarados: definicion.recursos ?? [],
     // Quién ya lo hizo: a quién preguntarle. Sobre todas las iteraciones, no sobre la página.
     saben: await quienesSabenDe(procesos, quien),
     iteraciones,
@@ -1106,6 +1172,7 @@ export async function comoSeHace(agent: AgentPrincipal, proceso: string) {
   return {
     proceso: String(actual.id),
     nombre: nombreDeFamilia(actual.nombre),
+    dueno: duenoDe(actual, await duenosDe([actual], quien)),
     requisitos: definicion.requisitos ?? [],
     registro: definicion.registro ?? [],
     carpeta: definicion.carpeta ?? null,
@@ -1131,11 +1198,15 @@ export async function familiasDeProcesos(agent: AgentPrincipal) {
   exigirAlcance(agent, "records:read");
   const quien = identidad(agent);
   const familias = new Map<string, Record<string, unknown>[]>();
-  for (const proceso of await todosLosProcesos(quien)) {
+  const todos = await todosLosProcesos(quien);
+  for (const proceso of todos) {
     const clave = familiaDe(proceso);
     familias.set(clave, [...(familias.get(clave) ?? []), proceso]);
   }
-  const iteraciones = await listRecords("iteracion", { sort: "created_at", direction: "desc", limit: 500, access: quien.access });
+  const [iteraciones, duenos] = await Promise.all([
+    listRecords("iteracion", { sort: "created_at", direction: "desc", limit: 500, access: quien.access }),
+    duenosDe(todos, quien),
+  ]);
   return Promise.all([...familias.entries()].map(async ([clave, registros]) => {
     const actual = vigente(registros)!;
     const ids = new Set(registros.map((r) => String(r.id)));
@@ -1155,6 +1226,7 @@ export async function familiasDeProcesos(agent: AgentPrincipal) {
     return {
       familia: clave,
       nombre: nombreDeFamilia(actual.nombre),
+      dueno: duenoDe(actual, duenos),
       resumen: resumenDe(actual),
       skill: definicion.ficha?.skill ?? null,
       requisitos: (definicion.requisitos ?? []).length,
@@ -1168,12 +1240,48 @@ export async function familiasDeProcesos(agent: AgentPrincipal) {
   }));
 }
 
+/** Cuántas iteraciones de cada proceso se nombran en la ficha del registro al que pertenece. */
+const ITERACIONES_EN_LA_FICHA = 3;
+
+/**
+ * Los procesos que pertenecen a un registro, para su ficha: cada uno con cuántas veces se
+ * hizo y las últimas. Null si los procesos no pertenecen a esa entidad.
+ */
+export async function procesosDelRegistro(agent: AgentPrincipal, entidad: string, id: string) {
+  const relacion = motorDisponible() ? relacionDeDueno() : null;
+  if (!relacion || relacion.entidad !== entidad) return null;
+  exigirAlcance(agent, "records:read");
+  const quien = identidad(agent);
+  const propios = await listRecords("proceso", { filters: { [relacion.clave]: id }, sort: "updated_at", direction: "desc", limit: 200, access: quien.access });
+  const familias = new Map<string, Record<string, unknown>[]>();
+  for (const proceso of propios) familias.set(familiaDe(proceso), [...(familias.get(familiaDe(proceso)) ?? []), proceso]);
+  const lista = await enParalelo([...familias.entries()], 5, async ([familia, registros]) => {
+    const actual = vigente(registros)!;
+    const iteraciones = (await Promise.all(registros.map((r) => listRecords("iteracion", {
+      filters: { proceso_id: String(r.id) }, sort: "created_at", direction: "desc", limit: 500, access: quien.access,
+    })))).flat().sort((a, b) => momento(b.created_at) - momento(a.created_at));
+    return {
+      familia,
+      nombre: nombreDeFamilia(actual.nombre),
+      resumen: resumenDe(actual),
+      retirado: actual.estado === "retirado",
+      iteraciones: iteraciones.length,
+      ultima: iteraciones[0]?.created_at ?? null,
+      ultimas: iteraciones.slice(0, ITERACIONES_EN_LA_FICHA).map((it) => ({ id: String(it.id), titulo: String(it.titulo), fecha: it.created_at })),
+    };
+  });
+  // Los vigentes primero y, entre ellos, lo último que se hizo arriba.
+  return lista.sort((a, b) => Number(a.retirado) - Number(b.retirado) || momento(b.ultima) - momento(a.ultima));
+}
+
 // ---------------------------------------------------------------------------------------
 // Alta, modificación y baja de procesos
 // ---------------------------------------------------------------------------------------
 
 export type DatosDeProceso = {
   nombre: string;
+  /** A quién pertenece, por nombre o por id: se exige si la AppSpec relaciona `proceso` con otra entidad. */
+  dueno?: string;
   ficha: Ficha;
   metodo?: string;
   requisitos: Definicion["requisitos"];
@@ -1239,9 +1347,20 @@ export async function mejorarProceso(agent: AgentPrincipal, proceso: string, cam
   const familia = await familiaPedida(proceso, quien);
   const actual = vigente(await procesosDeLaFamilia(familia, quien));
   if (!actual) throw new Error(`No hay ningún proceso «${proceso}».`);
+  // Cambiar sólo de quién es no reescribe la ficha: sirve también para un proceso viejo o
+  // retirado, que no pasaría la comprobación de que esté completo.
+  if (cambios.dueno && Object.entries(cambios).every(([clave, valor]) => clave === "dueno" || valor === undefined)) {
+    const dueno = await duenoAEscribir(cambios.dueno, actual, quien);
+    if (Object.keys(dueno).length) {
+      await withTransaction((client) => actualizarProceso({ agent, quien, client }, actual, dueno));
+      revalidateAfterWrite("proceso", String(actual.id));
+      return { proceso: String(actual.id), mensaje: "Proceso guardado." };
+    }
+  }
   const definicion = definicionDe(actual);
   return editarProceso(agent, familia, {
     nombre: cambios.nombre ?? nombreDeFamilia(actual.nombre),
+    dueno: cambios.dueno,
     ficha: { ...(definicion.ficha ?? {}), ...(cambios.ficha ?? {}) },
     metodo: cambios.metodo ?? definicion.metodo,
     requisitos: cambios.requisitos ?? definicion.requisitos,
@@ -1260,11 +1379,13 @@ export async function crearProceso(agent: AgentPrincipal, datos: DatosDeProceso)
   const familia = claveDeNombre(nombre);
   if (vigente(await procesosDeLaFamilia(familia, quien))) throw new Error(`Ya hay un proceso «${nombre}». Para cambiarlo, editalo.`);
   const definicion = definicionDesdeDatos(familia, datos);
+  const dueno = await duenoAEscribir(datos.dueno, null, quien);
   const id = await withTransaction((client) => crear({ agent, quien, client }, "proceso", {
     nombre,
     estado: "publicado",
     descripcion: datos.ficha.resumen ?? "",
     definicion,
+    ...dueno,
   }, "panel:procesos"));
   revalidateAfterWrite("proceso", id);
   return { proceso: id, familia, mensaje: `«${nombre}» quedó creado.` };
@@ -1278,10 +1399,12 @@ export async function editarProceso(agent: AgentPrincipal, familia: string, dato
   const actual = vigente(await procesosDeLaFamilia(familia, quien));
   if (!actual) throw new Error("Ese proceso no existe.");
   const definicion = definicionDesdeDatos(familia, datos, esObjeto(actual.definicion) ? actual.definicion : {});
+  const dueno = await duenoAEscribir(datos.dueno, actual, quien);
   await withTransaction((client) => actualizarProceso({ agent, quien, client }, actual, {
     nombre: datos.nombre.trim() || nombreDeFamilia(actual.nombre),
     descripcion: datos.ficha.resumen ?? "",
     definicion,
+    ...dueno,
   }));
   revalidateAfterWrite("proceso", String(actual.id));
   return { proceso: String(actual.id), mensaje: "Proceso guardado." };

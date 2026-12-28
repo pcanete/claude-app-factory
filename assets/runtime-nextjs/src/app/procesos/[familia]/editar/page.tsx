@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { FichaForm } from "@/components/ficha-form";
 import { canManageUsers, requireUser } from "@/lib/auth";
 import { USER_SCOPES } from "@/platform/mcp/store";
-import { iteracionesDeProceso, motorDisponible } from "@/platform/processes/engine";
+import { iteracionesDeProceso, motorDisponible, opcionesDeDueno } from "@/platform/processes/engine";
+import { recordAccessForUser } from "@/lib/record-access";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,8 @@ export default async function EditarProcesoPage({
   }
   // Sin ficha todavía, se arranca del resumen que ya muestra la tarjeta.
   const ficha = datos.ficha ?? { resumen: datos.resumen };
-  const proceso = { ficha, metodo: datos.metodo ?? undefined, requisitos: datos.requisitos, registro: datos.registro, carpeta: datos.carpeta ?? undefined };
+  const proceso = { ficha, metodo: datos.metodo ?? undefined, requisitos: datos.requisitos, registro: datos.registro, carpeta: datos.carpeta ?? undefined, recursos: datos.recursosDeclarados };
+  const dueno = await opcionesDeDueno(recordAccessForUser(user));
   return (
     <>
       <div className="page-header">
@@ -38,7 +40,7 @@ export default async function EditarProcesoPage({
         </div>
       </div>
       {error && <div className="notice error">{error}</div>}
-      <FichaForm cancelarHref={`/procesos/${familia}`} familia={familia} nombre={datos.nombre} proceso={proceso} />
+      <FichaForm cancelarHref={`/procesos/${familia}`} dueno={dueno && { ...dueno, actual: datos.dueno?.id }} familia={familia} nombre={datos.nombre} proceso={proceso} />
     </>
   );
 }

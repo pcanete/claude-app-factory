@@ -7,7 +7,7 @@ import { VistaSelector } from "@/components/vista-selector";
 import { borrarIteracionAction, borrarProcesoAction, borrarProducidoAction, reactivarProcesoAction, retirarProcesoAction } from "../actions";
 import { canManageUsers, hasPermission, requireUser } from "@/lib/auth";
 import { USER_SCOPES } from "@/platform/mcp/store";
-import { iteracionesDeProceso, motorDisponible, type Iteracion } from "@/platform/processes/engine";
+import { iteracionesDeProceso, motorDisponible, relacionDeDueno, type Iteracion } from "@/platform/processes/engine";
 import { almacenConfigurado } from "@/platform/storage/almacen";
 
 export const dynamic = "force-dynamic";
@@ -119,6 +119,7 @@ export default async function ProcesoPage({
   } catch {
     notFound();
   }
+  const relacion = relacionDeDueno();
   const gestiona = canManageUsers(user);
   const almacen = almacenConfigurado();
   const retirado = datos.estado === "retirado";
@@ -148,6 +149,11 @@ export default async function ProcesoPage({
         <div>
           <p className="eyebrow">
             <Link className="record-link" href="/procesos">Procesos</Link>
+            {datos.dueno && relacion && (
+              <> · {hasPermission(user, relacion.entidad, "read")
+                ? <Link className="record-link" href={`/records/${relacion.entidad}/${datos.dueno.id}`}>{datos.dueno.nombre}</Link>
+                : datos.dueno.nombre}</>
+            )}
             {retirado ? " · retirado" : ""}
           </p>
           <h1>{datos.nombre}</h1>

@@ -2,7 +2,8 @@ import Link from "@/components/enlace";
 import { notFound } from "next/navigation";
 import { FichaForm } from "@/components/ficha-form";
 import { canManageUsers, requireUser } from "@/lib/auth";
-import { motorDisponible } from "@/platform/processes/engine";
+import { motorDisponible, opcionesDeDueno } from "@/platform/processes/engine";
+import { recordAccessForUser } from "@/lib/record-access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export default async function NuevoProcesoPage({ searchParams }: { searchParams:
   if (!motorDisponible() || !canManageUsers(user)) notFound();
   const pedido = await searchParams;
   const error = typeof pedido.error === "string" ? pedido.error : null;
+  const dueno = await opcionesDeDueno(recordAccessForUser(user));
   return (
     <>
       <div className="page-header">
@@ -22,7 +24,7 @@ export default async function NuevoProcesoPage({ searchParams }: { searchParams:
         </div>
       </div>
       {error && <div className="notice error">{error}</div>}
-      <FichaForm cancelarHref="/procesos" />
+      <FichaForm cancelarHref="/procesos" dueno={dueno && { ...dueno, actual: typeof pedido.dueno === "string" ? pedido.dueno : undefined }} />
     </>
   );
 }

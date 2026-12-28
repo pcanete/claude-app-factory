@@ -19,9 +19,13 @@
  *   - con almacén propio, Dropbox deja de exigirse en el proceso y en la iteración, la
  *     iteración sin lo producido guardado está incompleta y la guía dice cómo subirlo;
  *   - un proceso declara los recursos que trae; cada uno se instala en una carpeta que fija
- *     la plataforma, y la guía dice cómo, sin tocar nunca una carpeta enlazada o con .git.
+ *     la plataforma, y la guía dice cómo, sin tocar nunca una carpeta enlazada o con .git;
+ *   - si los procesos pertenecen a algo, se encuentra por nombre o por id sin adivinar, y se
+ *     agrupan sin perder ninguno.
  */
 import {
+  agruparPorDueno,
+  buscarDueno,
   claveDeNombre,
   datosFaltantes,
   destinoDeRecurso,
@@ -36,6 +40,7 @@ import {
   guiaDeProceso,
   iteracionIncompleta,
   mensajeDeRegistro,
+  momento,
   nombreDeFamilia,
   quienesSaben,
   registroATexto,
@@ -285,6 +290,44 @@ comprobar("sin almacén la guía sigue pidiendo Dropbox", guiaSinAlmacen.include
   comprobar("saben: deja afuera a quien sólo tiene una reproducción que no salió igual",
     !saben.includes("beto"), saben.join(","));
   comprobar("saben: sin repetidos y en orden de aparición", saben.join(",") === "ana,caro", saben.join(","));
+}
+
+// 2.12.0: las fechas llegan de la base como Date; como texto se ordenaban por día de la semana.
+{
+  const dias = [21, 25, 22, 24, 23].map((dia) => new Date(Date.UTC(2026, 11, dia, 12)));
+  const orden = [...dias].sort((a, b) => momento(b) - momento(a)).map((d) => d.getUTCDate()).join(",");
+  comprobar("fechas: lo último primero, no por el nombre del día", orden === "25,24,23,22,21", orden);
+  comprobar("fechas: iguales vengan como Date o como texto", momento(dias[0]) === momento(dias[0].toISOString()));
+  comprobar("fechas: sin fecha o ilegible va al fondo", momento(null) === 0 && momento("ayer") === 0);
+}
+
+// 2.12.0: de quién es un proceso.
+{
+  const opciones = [
+    { id: "11111111-1111-4111-8111-111111111111", label: "norte.example" },
+    { id: "22222222-2222-4222-8222-222222222222", label: "Sur Ganadería" },
+    { id: "33333333-3333-4333-8333-333333333333", label: "sur-obras.example" },
+    { id: "44444444-4444-4444-8444-444444444444", label: "Repetido" },
+    { id: "55555555-5555-4555-8555-555555555555", label: "repetido" },
+  ];
+  comprobar("dueño: se encuentra por nombre, sin distinguir mayúsculas ni acentos",
+    buscarDueno(opciones, " sur ganaderia ").id === opciones[1].id);
+  comprobar("dueño: se encuentra por id", buscarDueno(opciones, opciones[0].id.toUpperCase()).id === opciones[0].id);
+  const parecido = buscarDueno(opciones, "sur");
+  comprobar("dueño: un nombre parecido no se elige, se sugiere",
+    !("id" in parecido) && !parecido.repetido && parecido.parecidos.length === 2, JSON.stringify(parecido));
+  const repetido = buscarDueno(opciones, "Repetido");
+  comprobar("dueño: un nombre repetido no se elige", !("id" in repetido) && repetido.repetido, JSON.stringify(repetido));
+  comprobar("dueño: uno que no existe no trae nada", buscarDueno(opciones, "este").parecidos.length === 0);
+
+  const a = { id: "a", nombre: "A" };
+  const b = { id: "b", nombre: "B" };
+  const grupos = agruparPorDueno([
+    { n: 1, dueno: null }, { n: 2, dueno: b }, { n: 3, dueno: a }, { n: 4, dueno: { ...b } }, { n: 5, dueno: null },
+  ]);
+  comprobar("dueño: agrupa en el orden en que llegan y deja al final los que no tienen",
+    grupos.map((g) => `${g.dueno?.nombre ?? "-"}:${g.procesos.map((p) => p.n).join("")}`).join(" ") === "B:24 A:3 -:15",
+    JSON.stringify(grupos));
 }
 
 if (fallos) {

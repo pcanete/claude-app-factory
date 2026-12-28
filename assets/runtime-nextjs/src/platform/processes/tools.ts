@@ -17,6 +17,7 @@ import {
   motorDisponible,
   publicarRecurso,
   registrarIteracion,
+  relacionDeDueno,
   subirProducido,
 } from "@/platform/processes/engine";
 import { almacenConfigurado } from "@/platform/storage/almacen";
@@ -81,6 +82,21 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
   // Con almacén propio lo producido se sube a la aplicación y Dropbox deja de ser obligatorio:
   // las descripciones dicen lo que vale en esta aplicación, no las dos cosas.
   const almacen = almacenConfigurado();
+  // Si los procesos pertenecen a algo (un cliente, un área), se pide con ese mismo nombre.
+  const dueno = relacionDeDueno();
+  const nombreDeDueno = z.string().min(2).max(200);
+  const pedirDueno = (dueno ? {
+    [dueno.clave]: nombreDeDueno.describe(`${dueno.etiqueta} al que pertenece el proceso: su nombre exacto o su id (query_records sobre ${dueno.entidad}). Cada proceso es de uno solo.`),
+  } : {}) as Record<never, never>;
+  const cambiarDueno = (dueno ? {
+    [dueno.clave]: nombreDeDueno.optional().describe(`${dueno.etiqueta} al que pertenece, por nombre exacto o id. Sólo si cambia.`),
+  } : {}) as Record<never, never>;
+  /** Pasa el dato pedido con el nombre de la relación al nombre que usa el motor. */
+  function conDueno<T extends object>(datos: T): T & { dueno?: string } {
+    if (!dueno) return datos;
+    const { [dueno.clave]: valor, ...resto } = datos as Record<string, unknown>;
+    return { ...resto, ...(typeof valor === "string" ? { dueno: valor } : {}) } as T & { dueno?: string };
+  }
 
   server.registerTool("como_se_hace", {
     annotations: marcas("como_se_hace"),
@@ -103,6 +119,7 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
       proceso: z.string().max(200).optional().describe("El nombre o el id del proceso."),
       nuevo_proceso: z.object({
         nombre: z.string().min(3).max(120),
+        ...pedirDueno,
         ficha,
         requisitos,
         registro,
@@ -122,7 +139,8 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
         pasos: textos.min(1).describe("Qué se hizo, en orden, para que otra persona lo repita."),
         prompts: textos.optional().describe("Los prompts que funcionaron, textuales."),
         herramientas: textos.describe("Skills, conectores y programas usados. Vacía si ninguno."),
-        modelo: z.string().max(200).describe("Qué IA se usó."),
+        modelo: z.string().max(200).describe("Sólo el modelo, sin el entorno: «Claude Opus 5.5», «GPT-6»."),
+        entorno: z.enum(["claude_code", "claude_ai", "codex", "chatgpt", "otro"]).describe("Desde dónde se hizo: claude_code (Claude Code, en la app de escritorio o la terminal), claude_ai (el chat de Claude, web o app), codex, chatgpt u otro. El mismo modelo en otro entorno no tiene las mismas herramientas."),
         decisiones: textos.describe("Qué se eligió y por qué."),
         descartes: textos.optional().describe("Lo que se probó y no funcionó."),
       }),
@@ -138,7 +156,8 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
   }, async (entrada) => rastreo("registrar_iteracion", { ...entrada, receta: "(omitida)", datos: "(omitidos)" }, async (eventId) => {
     acotado(entrada.receta, 64_000, "receta");
     acotado(entrada.datos, 64_000, "datos");
-    return { value: await registrarIteracion(agent, entrada, eventId), resultCount: 1 };
+    const { nuevo_proceso, ...resto } = entrada;
+    return { value: await registrarIteracion(agent, { ...resto, ...(nuevo_proceso ? { nuevo_proceso: conDueno(nuevo_proceso) } : {}) }, eventId), resultCount: 1 };
   }));
 
   // Sólo lo ve el agente de quien administra: es el único que puede cambiar un proceso.
@@ -146,10 +165,11 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
     server.registerTool("editar_proceso", {
       annotations: marcas("editar_proceso"),
       description:
-        "Mejora un proceso que ya existe: cambiá sólo lo que mandes (ficha, requisitos, registro, carpeta o método) y el resto queda como está. Requisitos y registro se reemplazan enteros: mandá la lista completa. El proceso tiene que quedar completo, si no, no se guarda. Lo que es método de la skill va a su repositorio, no acá.",
+        `Mejora un proceso que ya existe: cambiá sólo lo que mandes (ficha, requisitos, registro, carpeta o método${dueno ? `, o ${dueno.clave}` : ""}) y el resto queda como está. Requisitos y registro se reemplazan enteros: mandá la lista completa. El proceso tiene que quedar completo, si no, no se guarda. Lo que es método de la skill va a su repositorio, no acá.`,
       inputSchema: z.object({
         proceso: z.string().min(2).max(200).describe("El nombre o el id del proceso."),
         nombre: z.string().min(3).max(120).optional(),
+        ...cambiarDueno,
         ficha: ficha.partial().optional(),
         requisitos: requisitos.optional(),
         registro: registro.optional(),
@@ -158,7 +178,7 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
         recursos: recursos.optional(),
       }),
     }, async ({ proceso, ...cambios }) => rastreo("editar_proceso", { proceso, cambios: Object.keys(cambios) }, async () => ({
-      value: await mejorarProceso(agent, proceso, cambios),
+      value: await mejorarProceso(agent, proceso, conDueno(cambios)),
       resultCount: 1,
     })));
   }
@@ -298,11 +318,11 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
     description: "Guarda cómo se hizo esto, en esta conversación, como iteración de un proceso.",
   }, () => mensaje([
     `Quiero registrar en «${aplicacion}» lo que hicimos en esta conversación.`,
-    "1. Fijate a qué proceso pertenece con como_se_hace (o query_records sobre proceso). Si no existe y administro, proponeme la ficha completa —qué hace, qué entra, qué entrega, skill y repositorio, carpeta, requisitos con cómo comprobarlos y qué se registra— para crearlo con nuevo_proceso. Si no administro, decímelo: lo tiene que crear quien administra.",
+    `1. Fijate a qué proceso pertenece con como_se_hace (o query_records sobre proceso). Si no existe y administro, proponeme la ficha completa —${dueno ? `${dueno.clave}, ` : ""}qué hace, qué entra, qué entrega, skill y repositorio, carpeta, requisitos con cómo comprobarlos y qué se registra— para crearlo con nuevo_proceso. Si no administro, decímelo: lo tiene que crear quien administra.`,
     almacen
       ? "2. Juntá los archivos finales de lo producido: después de registrar los subís a la aplicación con subir_producido y confirmar_producido. No hace falta Dropbox."
       : "2. Asegurate de que lo producido esté en la carpeta de Dropbox del proceso, y comprobalo con el conector de Dropbox: anotá los archivos que están.",
-    "3. Armá la receta de esta conversación —pasos en orden, prompts que funcionaron textuales, herramientas, IA, decisiones y descartes— y los datos que pide el proceso.",
+    "3. Armá la receta de esta conversación —pasos en orden, prompts que funcionaron textuales, herramientas, modelo, entorno (desde dónde lo hiciste), decisiones y descartes— y los datos que pide el proceso.",
     "4. Anotá la skill con su commit, si se hizo con una, y el enlace de esta conversación.",
     "5. Mostrame todo y, cuando lo apruebe, llamá registrar_iteracion.",
     almacen

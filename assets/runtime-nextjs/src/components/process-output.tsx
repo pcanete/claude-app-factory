@@ -138,7 +138,7 @@ export function Receta({ receta }: { receta: Record<string, unknown> }) {
   const descartes = [...textos(receta.descartes), ...textos(receta.fallos)];
   return (
     <div className="recipe">
-      {typeof receta.modelo === "string" && <p><span className="table-secondary">Con</span> {receta.modelo}</p>}
+      {typeof receta.modelo === "string" && <p><span className="table-secondary">Con</span> {receta.modelo}{typeof receta.entorno === "string" && <> <span className="table-secondary">en</span> {receta.entorno}</>}</p>}
       {pasos.length > 0 && (
         <div>
           <div className="card-label">Pasos</div>
