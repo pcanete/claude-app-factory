@@ -114,7 +114,7 @@ export default async function ProcesoPage({
   const uno = (valor: string | string[] | undefined) => (Array.isArray(valor) ? valor[0] : valor) ?? "";
   const aviso = uno(consulta.hecho) || null;
   const fallo = uno(consulta.error) || null;
-  const persona = { id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" as const };
+  const persona = { id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" as const };
 
   let datos: Awaited<ReturnType<typeof iteracionesDeProceso>>;
   try {

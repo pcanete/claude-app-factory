@@ -118,6 +118,8 @@ Para que la aplicación opere procesos, el AppSpec declara una línea, `"blocks"
 fábrica agrega las entidades `proceso` e `iteracion` con sus vistas y permisos. El ejemplo
 ya la trae. El contrato está en [procesos e iteraciones](references/procesos.md).
 
+Una instalación puede alojar a varias organizaciones, separadas por la base: ver [espacios](references/espacios.md).
+
 ## El ciclo de vida de una aplicación
 
 | Momento | Comando | Referencia |

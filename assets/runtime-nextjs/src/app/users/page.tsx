@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
   invalid_input: "Revisá el nombre, el correo y el rol.",
-  email_exists: "Ya existe un usuario con ese correo.",
+  email_exists: "Esa persona ya está en este espacio.",
+  solo_titular: "Un rol que administra lo da sólo el titular del espacio.",
   not_found: "El usuario solicitado no existe.",
 };
 
@@ -113,7 +114,7 @@ export default async function UsersPage({
                 return (
                   <tr key={user.id}>
                     <td><strong>{user.displayName}</strong><div className="table-secondary">{user.email}</div></td>
-                    <td>{user.roleLabel}</td>
+                    <td>{user.roleLabel}{user.owner && <div className="table-secondary">Titular</div>}</td>
                     <td><span className={`identity-badge ${identity.toLowerCase()}`}>{identity}</span></td>
                     <td><span className={`user-status ${user.active ? "on" : "off"}`}>{user.active ? "Activo" : "Inactivo"}</span></td>
                     <td><Link className="record-link" href={`/users/${user.id}`}>Administrar</Link></td>

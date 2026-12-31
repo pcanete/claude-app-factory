@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
-import { sql, transactionSql } from "@/lib/db";
+import { espacioActual, sql, transactionSql, transaccionSistema } from "@/lib/db";
+import { personaPorCorreo } from "@/platform/spaces/store";
 
 export type ManagedUser = {
   id: string;
@@ -9,6 +10,10 @@ export type ManagedUser = {
   roleKey: string;
   roleLabel: string;
   active: boolean;
+  /** Titular del espacio: sólo él cambia lo suyo. */
+  owner: boolean;
+  /** Está también en otro espacio: su nombre y su correo no los cambia ninguno de los dos. */
+  shared: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -21,6 +26,8 @@ type ManagedUserRow = {
   role_key: string;
   role_label: string;
   active: boolean;
+  owner: boolean;
+  shared: boolean;
   created_at: Date;
   updated_at: Date;
 };
@@ -32,17 +39,25 @@ export type ManagedUserInput = {
   active: boolean;
 };
 
+/**
+ * Las personas del espacio en curso. El espacio va escrito en cada consulta porque las que
+ * cambian personas corren como sistema, donde la base no filtra.
+ */
+const EN_ESTE_ESPACIO = `FROM app_user AS users
+                       JOIN app_membership AS m ON m.user_id = users.id AND m.space_id = app_current_space()`;
+
 const USER_SELECT = `SELECT users.id,
                             users.auth_subject,
                             users.email,
                             users.display_name,
-                            users.role_key,
+                            m.role_key,
                             roles.label AS role_label,
-                            users.active,
+                            (m.active AND users.active) AS active,
+                            m.owner,
                             users.created_at,
                             users.updated_at
-                       FROM app_user AS users
-                       JOIN app_role AS roles ON roles.key = users.role_key`;
+                       ${EN_ESTE_ESPACIO}
+                       JOIN app_role AS roles ON roles.key = m.role_key`;
 
 function mapUser(row: ManagedUserRow): ManagedUser {
   return {
@@ -53,6 +68,8 @@ function mapUser(row: ManagedUserRow): ManagedUser {
     roleKey: row.role_key,
     roleLabel: row.role_label,
     active: row.active,
+    owner: row.owner,
+    shared: row.shared ?? false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -80,7 +97,7 @@ function userWhere(filters: UserFilters, values: unknown[]) {
   }
   if (typeof filters.active === "boolean") {
     values.push(filters.active);
-    conditions.push(`users.active = $${values.length}`);
+    conditions.push(`(m.active AND users.active) = $${values.length}`);
   }
   return conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 }
@@ -92,9 +109,9 @@ function userWhere(filters: UserFilters, values: unknown[]) {
 export async function userSummary() {
   const filas = await sql<{ total: number; activos: number; pendientes: number }>(
     `SELECT count(*)::int AS total,
-            count(*) FILTER (WHERE active)::int AS activos,
-            count(*) FILTER (WHERE auth_subject LIKE 'pending:%')::int AS pendientes
-       FROM app_user`,
+            count(*) FILTER (WHERE m.active AND users.active)::int AS activos,
+            count(*) FILTER (WHERE users.auth_subject LIKE 'pending:%')::int AS pendientes
+       ${EN_ESTE_ESPACIO}`,
   );
   return filas[0] ?? { total: 0, activos: 0, pendientes: 0 };
 }
@@ -103,7 +120,7 @@ export async function countManagedUsers(filters: UserFilters = {}) {
   const values: unknown[] = [];
   const where = userWhere(filters, values);
   const filas = await sql<{ total: number }>(
-    `SELECT count(*)::int AS total FROM app_user AS users ${where}`,
+    `SELECT count(*)::int AS total ${EN_ESTE_ESPACIO} ${where}`,
     values,
   );
   return filas[0]?.total ?? 0;
@@ -132,39 +149,57 @@ export async function listManagedUsers(
   return rows.map(mapUser);
 }
 
+/** Con `shared`, que sólo se puede saber mirando fuera del espacio. */
+async function leer(client: PoolClient, id: string, bloqueo: string) {
+  const [fila] = await transactionSql<ManagedUserRow>(client, `${USER_SELECT} WHERE users.id = $1 ${bloqueo}`, [id]);
+  if (!fila) return null;
+  const [otros] = await transactionSql<{ shared: boolean }>(
+    client,
+    "SELECT EXISTS (SELECT 1 FROM app_membership WHERE user_id = $1 AND space_id <> app_current_space()) AS shared",
+    [id],
+  );
+  return mapUser({ ...fila, shared: otros.shared });
+}
+
 export async function getManagedUser(id: string) {
-  const rows = await sql<ManagedUserRow>(`${USER_SELECT} WHERE users.id = $1 LIMIT 1`, [id]);
-  return rows[0] ? mapUser(rows[0]) : null;
+  return transaccionSistema((client) => leer(client, id, ""), await espacioActual());
 }
 
 export async function getManagedUserForUpdate(client: PoolClient, id: string) {
-  const rows = await transactionSql<ManagedUserRow>(client, `${USER_SELECT} WHERE users.id = $1 FOR UPDATE OF users`, [id]);
-  return rows[0] ? mapUser(rows[0]) : null;
+  return leer(client, id, "FOR UPDATE OF users, m");
 }
 
-export async function createManagedUser(client: PoolClient, input: ManagedUserInput & { authSubject: string }) {
-  const rows = await transactionSql<{ id: string }>(
+/**
+ * Suma una persona a este espacio. Si ya usa la aplicación en otro, es la misma persona con el
+ * mismo correo: se agrega la membresía y no se tocan sus datos. Null si ya estaba acá.
+ */
+export async function createManagedUser(client: PoolClient, input: ManagedUserInput) {
+  const persona = await personaPorCorreo(client, input);
+  const [membresia] = await transactionSql<{ user_id: string }>(
     client,
-    `INSERT INTO app_user (auth_subject, email, display_name, role_key, active)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id`,
-    [input.authSubject, input.email, input.displayName, input.roleKey, input.active],
+    `INSERT INTO app_membership (space_id, user_id, role_key, active) VALUES (app_current_space(), $1, $2, $3)
+     ON CONFLICT DO NOTHING RETURNING user_id`,
+    [persona.id, input.roleKey, input.active],
   );
-  return rows[0].id;
+  return membresia ? persona.id : null;
 }
 
-export async function updateManagedUser(client: PoolClient, id: string, input: ManagedUserInput) {
+export async function updateManagedUser(client: PoolClient, before: ManagedUser, input: ManagedUserInput) {
+  if (!before.shared) {
+    await transactionSql(
+      client,
+      "UPDATE app_user SET email = $2, display_name = $3, updated_at = now() WHERE id = $1",
+      [before.id, input.email, input.displayName],
+    );
+  }
   await transactionSql(
     client,
-    `UPDATE app_user
-        SET email = $2,
-            display_name = $3,
-            role_key = $4,
-            active = $5,
-            updated_at = now()
-      WHERE id = $1`,
-    [id, input.email, input.displayName, input.roleKey, input.active],
+    `UPDATE app_membership SET role_key = $2, active = $3, updated_at = now()
+      WHERE user_id = $1 AND space_id = app_current_space()`,
+    [before.id, input.roleKey, input.active],
   );
+  // Una cuenta desactivada antes de que hubiera espacios vuelve a entrar si acá se la activa.
+  if (input.active && !before.active && !before.shared) await transactionSql(client, "UPDATE app_user SET active = TRUE WHERE id = $1", [before.id]);
 }
 
 /**
@@ -184,16 +219,24 @@ export async function deleteManagedUser(client: PoolClient, id: string) {
   const usos = await transactionSql<{ auditoria: number; configuracion: number }>(
     client,
     `SELECT
-       (SELECT count(*)::int FROM app_audit_log WHERE actor_id = $1) AS auditoria,
-       (SELECT count(*)::int FROM app_setting WHERE updated_by = $1) AS configuracion`,
+       (SELECT count(*)::int FROM app_audit_log WHERE actor_id = $1 AND space_id = app_current_space()) AS auditoria,
+       (SELECT count(*)::int FROM app_setting WHERE updated_by = $1 AND space_id = app_current_space()) AS configuracion`,
     [id],
   );
   const historial = (usos[0]?.auditoria ?? 0) + (usos[0]?.configuracion ?? 0);
   if (historial > 0) return { eliminado: false as const, historial };
 
-  const filas = await transactionSql<{ id: string }>(
+  const filas = await transactionSql<{ user_id: string }>(
     client,
-    "DELETE FROM app_user WHERE id = $1 RETURNING id",
+    "DELETE FROM app_membership WHERE user_id = $1 AND space_id = app_current_space() AND NOT owner RETURNING user_id",
+    [id],
+  );
+  // La persona se va del todo sólo si no está en ningún otro lado y nunca hizo nada.
+  await transactionSql(
+    client,
+    `DELETE FROM app_user u WHERE u.id = $1
+        AND NOT EXISTS (SELECT 1 FROM app_membership WHERE user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM app_audit_log WHERE actor_id = u.id)`,
     [id],
   );
   return { eliminado: Boolean(filas[0]), historial: 0 };

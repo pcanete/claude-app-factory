@@ -122,6 +122,12 @@ EXPECTED_FILES = {
     "src/app/pedido/[token]/[[...resto]]/route.ts",
     "src/platform/pedidos/cliente.ts",
     "src/platform/pedidos/motor.ts",
+    "database/platform/250_espacios.sql",
+    "scripts/test-espacios-codigo.mjs",
+    "scripts/test-espacios-sql.mjs",
+    "src/platform/mcp/http.ts",
+    "src/platform/spaces/context.ts",
+    "src/platform/spaces/store.ts",
 }
 
 
@@ -410,7 +416,7 @@ def main() -> int:
     for invariant in ("records:write", "records:delete", "app_agent_mutation", "agent_event_id"):
         if invariant not in mcp_write_migration:
             failures.append(f"MCP write migration is missing: {invariant}.")
-    mcp_route_path = project / "src/app/api/mcp/route.ts"
+    mcp_route_path = project / "src/platform/mcp/http.ts"
     mcp_route = mcp_route_path.read_text(encoding="utf-8") if mcp_route_path.is_file() else ""
     for invariant in ("authenticateAgentToken", "createMcpHandler", "authorization", "factoryAgent"):
         if invariant not in mcp_route:

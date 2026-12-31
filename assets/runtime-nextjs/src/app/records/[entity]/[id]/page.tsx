@@ -76,7 +76,7 @@ export default async function RecordDetailPage({
   const canSeeRelationships = canAccessRelationshipOptions(user, entity);
   const attachmentPolicy = resolveAttachmentPolicy(entity);
   const procesos = hasPermission(user, "proceso", "read") && hasPermission(user, "iteracion", "read")
-    ? await procesosDelRegistro({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" }, entity.key, id)
+    ? await procesosDelRegistro({ id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" }, entity.key, id)
     : null;
   const [record, options, attachments, relacionadosDe] = await Promise.all([
     getRecord(entity.key, id, undefined, false, access),

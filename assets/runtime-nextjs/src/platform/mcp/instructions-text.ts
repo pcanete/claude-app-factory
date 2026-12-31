@@ -15,6 +15,8 @@ export const LIMITE_INSTRUCCIONES = 16_000;
 export type ContextoInstrucciones = {
   aplicacion: string;
   descripcion?: string;
+  /** De quién es lo que se ve. Una persona puede tener conectados varios espacios a la vez. */
+  espacio?: string | null;
   nombre: string;
   rol: string;
   rolEtiqueta: string;
@@ -66,6 +68,7 @@ export function componerInstrucciones(contexto: ContextoInstrucciones, valor: un
     : `${contexto.nombre}, con el rol ${contexto.rolEtiqueta}. Lo que escribas queda registrado a tu nombre`;
   const partes = [
     `Estás conectado a «${contexto.aplicacion}»${contexto.descripcion ? `: ${contexto.descripcion}` : ""}.`,
+    ...(contexto.espacio ? [`Este conector es del espacio «${contexto.espacio}» y sólo ve lo de ahí. Si hay otro conectado, es de otra organización: no pases datos de uno a otro.`] : []),
     `Operás como ${quien}.`,
   ];
   // Arriba de todo: hay clientes que recortan las instrucciones largas.

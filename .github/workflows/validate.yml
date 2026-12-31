@@ -129,6 +129,10 @@ jobs:
       - name: The activity graph groups the same way for every period
         working-directory: /tmp/reference-app
         run: node --experimental-strip-types scripts/test-activity-period.mjs
+      # Consultar sin espacio ve a todas las organizaciones: qué archivos pueden, está escrito.
+      - name: Only the listed files query the database outside a space
+        working-directory: /tmp/reference-app
+        run: node scripts/test-espacios-codigo.mjs
       # Precargar es renderizar en el servidor: un enlace que precarga multiplica las
       # invocaciones de cada visita, y eso agotó una vez el límite de un plan gratuito.
       - name: No link prefetches dynamic pages by default
@@ -218,6 +222,13 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
         run: pnpm db:access
+      # Dos organizaciones en una instalación: la base las separa sola, en todas las tablas que
+      # existan, y la aplicación nunca le contesta a una con lo de la otra.
+      - name: Two organizations never see each other (against PostgreSQL)
+        working-directory: /tmp/reference-app
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
+        run: pnpm db:espacios
       # Las credenciales de agente vencen: regenerar la clave mantiene al agente y anula
       # la clave anterior en el acto.
       - name: Regenerating an agent key keeps the agent and voids the old key (against PostgreSQL)
@@ -244,7 +255,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/procesos
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -c 'CREATE DATABASE procesos' && pnpm db:apply && pnpm db:pedidos
+        run: psql -h localhost -U postgres -c 'CREATE DATABASE procesos' && pnpm db:apply && pnpm db:pedidos && pnpm db:espacios
       # La prueba que importa de la guarda no es que analice SQL: es que frene un
       # despliegue real contra datos reales, y que no frene cuando no hay nada que
       # perder. Las dos mitades, contra PostgreSQL.

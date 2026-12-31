@@ -22,7 +22,7 @@ export default async function EditarProcesoPage({
   const error = typeof pedido.error === "string" ? pedido.error : null;
   let datos: Awaited<ReturnType<typeof iteracionesDeProceso>>;
   try {
-    datos = await iteracionesDeProceso({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" }, familia, 1);
+    datos = await iteracionesDeProceso({ id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" }, familia, 1);
   } catch {
     notFound();
   }

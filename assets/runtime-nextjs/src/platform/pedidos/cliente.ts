@@ -6,6 +6,8 @@ import { almacenConfigurado, claveDeEnlaces, direccionDeDescarga } from "@/platf
 import { archivosDelRegistro } from "@/platform/storage/archivos";
 import { opcionesDelCampo } from "@/platform/pedidos/catalogo";
 import { verificarEnlace } from "@/platform/pedidos/enlace";
+import { enEspacio } from "@/platform/spaces/context";
+import { espacioDelRegistro } from "@/platform/spaces/store";
 import {
   cambiarEstado,
   insertarMensaje,
@@ -27,18 +29,22 @@ import {
  * función que reciba el id de un registro. Lo que devuelve está elegido campo por campo; ni
  * el método, ni la receta, ni las notas internas, ni de quién más hay procesos pasan por acá.
  */
-export type Puerta = { enlace: string; proceso: string; pide: Pide };
+export type Puerta = { espacio: string; enlace: string; proceso: string; pide: Pide };
 
 /** Abre la puerta, o null. No dice por qué no: el enlace no existe, se anuló o el proceso se retiró. */
 export async function abrirPuerta(token: string): Promise<Puerta | null> {
   if (!motorDisponible() || !almacenConfigurado()) return null;
   const enlace = verificarEnlace(claveDeEnlaces(), token);
   if (!enlace) return null;
-  const proceso = await procesoDelEnlace(enlace);
+  // Quien abre no tiene sesión: el espacio sale del enlace. Lo demás corre adentro, y la ruta
+  // también usa la puerta con `enEspacio`.
+  const espacio = await espacioDelRegistro("app_order_link", enlace);
+  if (!espacio) return null;
+  const proceso = await enEspacio(espacio, () => procesoDelEnlace(enlace));
   if (!proceso || proceso.estado === "retirado") return null;
   const validacion = validarDefinicion(proceso.definicion);
   if (!validacion.ok || !validacion.definicion.pide) return null;
-  return { enlace, proceso: proceso.id, pide: validacion.definicion.pide };
+  return { espacio, enlace, proceso: proceso.id, pide: validacion.definicion.pide };
 }
 
 /** Los estados como los entiende el cliente: que algo esté en revisión es asunto del equipo. */

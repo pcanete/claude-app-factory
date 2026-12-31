@@ -91,11 +91,7 @@ const sembrados = { usuarios: [], registros: [] };
 async function sembrarPersona(nombre, roleKey) {
   const id = randomUUID();
   // `email` lleva un CHECK de minúsculas y sin espacios; `display_name`, uno de largo.
-  await sql(
-    `INSERT INTO app_user ("id", "email", "display_name", "role_key", "active", "auth_subject")
-     VALUES ($1, $2, $3, $4, TRUE, $5)`,
-    [id, `${nombre}-${marca}@prueba.local`.toLowerCase(), `${nombre} ${marca}`, roleKey, `prueba:${id}`],
-  );
+  await personaDePrueba({ id, email: `${nombre}-${marca}@prueba.local`, nombre: `${nombre} ${marca}`, rol: roleKey });
   sembrados.usuarios.push(id);
   return { id, roleKey };
 }
@@ -159,7 +155,7 @@ async function limpiar() {
     await sql(`DELETE FROM "${entityKey}" WHERE "id" = $1`, [id]).catch(() => {});
   }
   if (sembrados.usuarios.length) {
-    await sql(`DELETE FROM app_user WHERE "id" = ANY($1::uuid[])`, [sembrados.usuarios]).catch(() => {});
+    await borrarPersonasDePrueba(sembrados.usuarios).catch(() => {});
   }
 }
 

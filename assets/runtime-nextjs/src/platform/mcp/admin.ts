@@ -65,7 +65,7 @@ export function isManagedAgentId(value: string) {
 export async function createManagedAgent(client: PoolClient, input: ManagedAgentInput) {
   const responsable = await transactionSql<{ id: string; active: boolean }>(
     client,
-    "SELECT id, active FROM app_user WHERE id = $1",
+    "SELECT u.id, (u.active AND m.active) AS active FROM app_user u JOIN app_membership m ON m.user_id = u.id WHERE u.id = $1",
     [input.ownerUserId],
   );
   if (!responsable[0]) throw new Error("El responsable indicado no existe.");
@@ -89,7 +89,7 @@ export async function createManagedAgent(client: PoolClient, input: ManagedAgent
 export async function setManagedAgentOwner(client: PoolClient, id: string, ownerUserId: string) {
   const responsable = await transactionSql<{ id: string; active: boolean; display_name: string }>(
     client,
-    "SELECT id, active, display_name FROM app_user WHERE id = $1",
+    "SELECT u.id, (u.active AND m.active) AS active, u.display_name FROM app_user u JOIN app_membership m ON m.user_id = u.id WHERE u.id = $1",
     [ownerUserId],
   );
   if (!responsable[0]) throw new Error("El responsable indicado no existe.");
@@ -193,12 +193,13 @@ export async function listManagedAgents() {
             COUNT(event.id)::text AS event_count,
             agent.owner_user_id,
             responsable.display_name AS owner_name,
-            responsable.active AS owner_active
+            (responsable.active AND miembro.active) AS owner_active
        FROM app_agent AS agent
        JOIN app_role AS role ON role.key = agent.role_key
        LEFT JOIN app_agent_event AS event ON event.agent_id = agent.id
        LEFT JOIN app_user AS responsable ON responsable.id = agent.owner_user_id
-      GROUP BY agent.id, role.label, responsable.display_name, responsable.active
+       LEFT JOIN app_membership AS miembro ON miembro.user_id = agent.owner_user_id
+      GROUP BY agent.id, role.label, responsable.display_name, responsable.active, miembro.active
       ORDER BY agent.active DESC, agent.name ASC`,
   );
 }

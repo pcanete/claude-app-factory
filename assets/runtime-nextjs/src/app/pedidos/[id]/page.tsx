@@ -27,7 +27,7 @@ export default async function PedidoPage({ params, searchParams }: {
   const [{ id }, consulta] = await Promise.all([params, searchParams]);
   let p: Awaited<ReturnType<typeof leerPedido>>;
   try {
-    p = await leerPedido({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" }, id);
+    p = await leerPedido({ id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" }, id);
   } catch {
     notFound();
   }

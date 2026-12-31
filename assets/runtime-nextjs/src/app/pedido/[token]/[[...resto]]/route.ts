@@ -11,6 +11,7 @@ import {
   pedidosDeLaPuerta,
   type Puerta,
 } from "@/platform/pedidos/cliente";
+import { enEspacio } from "@/platform/spaces/context";
 import { paginaCerrada, paginaDelPedido, paginaDePedidos } from "@/platform/pedidos/pagina";
 
 export const runtime = "nodejs";
@@ -82,6 +83,10 @@ export async function GET(_request: Request, { params }: Contexto) {
   const { token, resto = [] } = await params;
   const puerta = await abrirPuerta(token);
   if (!puerta) return cerrada();
+  return enEspacio(puerta.espacio, () => ver(puerta, token, resto));
+}
+
+async function ver(puerta: Puerta, token: string, resto: string[]) {
   const base = `/pedido/${token}`;
   if (!resto.length) return lista(puerta, base);
   const numero = numeroDe(resto[0]);
@@ -111,6 +116,10 @@ export async function POST(request: Request, { params }: Contexto) {
   const { token, resto = [] } = await params;
   const puerta = await abrirPuerta(token);
   if (!puerta) return cerrada();
+  return enEspacio(puerta.espacio, () => recibir(request, puerta, token, resto));
+}
+
+async function recibir(request: Request, puerta: Puerta, token: string, resto: string[]) {
   const base = `/pedido/${token}`;
   const datos = await formulario(request);
   if (!datos) return new Response("El pedido es demasiado grande o no se entiende.", { status: 413 });

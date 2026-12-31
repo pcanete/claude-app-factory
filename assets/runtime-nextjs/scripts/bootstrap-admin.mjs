@@ -54,6 +54,14 @@ try {
   if (!role.rowCount) {
     throw new Error(`El rol ${roleKey} no existe en la base: aplicá las migraciones antes de crear el administrador.`);
   }
+  /** El primero en llegar a un espacio sin titular queda como titular. */
+  const sumar = (id) => client.query(
+    `INSERT INTO app_membership (space_id, user_id, role_key, owner)
+     SELECT s.id, $1, $2, NOT EXISTS (SELECT 1 FROM app_membership m WHERE m.space_id = s.id AND m.owner)
+       FROM (SELECT id FROM app_space ORDER BY created_at, id LIMIT 1) s
+     ON CONFLICT (space_id, user_id) DO UPDATE SET owner = app_membership.owner OR EXCLUDED.owner, active = TRUE`,
+    [id, roleKey],
+  );
   const existing = await client.query(
     `SELECT id, email, auth_subject, active
        FROM app_user
@@ -62,6 +70,7 @@ try {
     [email],
   );
   if (existing.rowCount) {
+    await sumar(existing.rows[0].id);
     console.log(JSON.stringify({ status: "exists", user: existing.rows[0] }, null, 2));
   } else {
     const created = await client.query(
@@ -70,6 +79,7 @@ try {
        RETURNING id, email, auth_subject, role_key, active`,
       [`pending:${randomUUID()}`, email, displayName, roleKey],
     );
+    await sumar(created.rows[0].id);
     console.log(JSON.stringify({ status: "created", user: created.rows[0] }, null, 2));
   }
 } finally {
