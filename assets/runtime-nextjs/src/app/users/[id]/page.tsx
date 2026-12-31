@@ -2,7 +2,7 @@ import Link from "@/components/enlace";
 import { notFound } from "next/navigation";
 import { deleteUserAction, sendUserInvitationAction, updateUserAction } from "@/app/users/actions";
 import { clerkAuthConfigured } from "@/platform/auth/config";
-import { getManagedUser, isLocalPreviewIdentity, isManagedUserId, isPendingIdentity } from "@/platform/users/store";
+import { correoEditable, getManagedUser, isLocalPreviewIdentity, isManagedUserId, isPendingIdentity } from "@/platform/users/store";
 import { requireUserManagementAccess } from "@/lib/auth";
 import { runtimeSpec } from "@/lib/spec";
 
@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   email_exists: "Ya existe otro usuario con ese correo.",
   titular: "Es el titular del espacio: nadie le cambia el rol ni lo saca.",
   solo_titular: "Un rol que administra lo da y lo saca sólo el titular del espacio.",
+  correo_verificado: "Esta persona ya entró con ese correo y no se cambia. Si usa otro, agregala con el nuevo.",
   compartida: "Esta persona también está en otro espacio: su nombre y su correo no se cambian desde acá.",
   local_identity: "Las identidades de vista local se administran automáticamente.",
   self_protection: "No podés desactivar tu propia cuenta ni quitarte el rol actual.",
@@ -79,7 +80,7 @@ export default async function UserDetailPage({
               </label>
               <label className="field">
                 <span className="field-label">Correo</span>
-                <input className="control" defaultValue={user.email} disabled={local} maxLength={254} readOnly={user.shared} name="email" required type="email" />
+                <input className="control" defaultValue={user.email} disabled={local} maxLength={254} readOnly={!correoEditable(user)} name="email" required type="email" />
               </label>
               <label className="field">
                 <span className="field-label">Rol</span>

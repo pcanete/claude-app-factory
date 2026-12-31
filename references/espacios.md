@@ -10,6 +10,8 @@ aplicación de una sola organización funciona igual que siempre, con un espacio
 - **La membresía** (`app_membership`) dice qué rol tiene en cada uno.
 - **El titular** (uno por espacio) da y saca los permisos. Nadie le cambia el rol ni lo saca, y
   sólo él reparte roles que administran usuarios. Un espacio sin titular se comporta como antes.
+- **El correo** se corrige sólo mientras la persona no entró. Después es el que verificó: cambiarlo
+  serviría para recibir lo que le den a otro.
 - **Quien administra la instalación** es el titular del primer espacio: crea los demás desde
   *Espacios*. Entra en uno nuevo sólo si lo elige al crearlo, y el titular lo ve en *Usuarios* y lo
   puede sacar. Quien opera la base siempre puede ver todo: eso no lo cambia ningún permiso de acá.
@@ -44,7 +46,11 @@ cargar algo en el lugar equivocado, no una barrera de seguridad: la persona tien
 
 Todo lo existente pasa al espacio `principal`, sin titular. Para nombrarlo, una migración propia en
 `database/custom/` con `UPDATE app_space …` y `UPDATE app_membership SET owner = TRUE …`, o
-`pnpm auth:bootstrap` con el correo de quien administra.
+`pnpm auth:bootstrap --titular` con `BOOTSTRAP_ADMIN_EMAIL`. Sin `--titular`, ese comando no le cambia
+nada a quien ya está: corre en cada publicación.
+
+Mientras haya un solo espacio, la versión anterior de la aplicación sigue funcionando sobre la base
+ya migrada y se puede volver atrás. Al crear el segundo, ya no.
 
 El rol de la base que corre las migraciones tiene que poder crear roles. Al restaurar una copia en
 un servidor nuevo, creá antes el rol (`CREATE ROLE app_space_member NOLOGIN`) y corré después

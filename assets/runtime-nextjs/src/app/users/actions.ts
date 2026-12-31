@@ -129,6 +129,8 @@ export async function updateUserAction(id: string, formData: FormData) {
       const administra = (rol: string) => rolesQueAdministran().includes(rol);
       const cambiaPermisos = input.roleKey !== before.roleKey || input.active !== before.active;
       if (cambiaPermisos && !puedeAdministrar && (administra(before.roleKey) || administra(input.roleKey))) throw new Error("SOLO_TITULAR");
+      // Cambiarle el correo a quien todavía no entró es darle su lugar a otra persona.
+      if (before.email !== input.email && !puedeAdministrar && (before.owner || administra(before.roleKey))) throw new Error("SOLO_TITULAR");
       if (before.shared && (before.email !== input.email || before.displayName !== input.displayName)) throw new Error("COMPARTIDA");
       await updateManagedUser(client, before, input);
       const changedStatusOnly = before.email === input.email
@@ -152,6 +154,7 @@ export async function updateUserAction(id: string, formData: FormData) {
     if (error instanceof Error && error.message === "LOCAL_IDENTITY") redirect(`/users/${id}?error=local_identity`);
     if (error instanceof Error && error.message === "TITULAR") redirect(`/users/${id}?error=titular`);
     if (error instanceof Error && error.message === "SOLO_TITULAR") redirect(`/users/${id}?error=solo_titular`);
+    if (error instanceof Error && error.message === "CORREO_VERIFICADO") redirect(`/users/${id}?error=correo_verificado`);
     if (error instanceof Error && error.message === "COMPARTIDA") redirect(`/users/${id}?error=compartida`);
     if (error instanceof Error && error.message === "SELF_PROTECTION") redirect(`/users/${id}?error=self_protection`);
     throw error;

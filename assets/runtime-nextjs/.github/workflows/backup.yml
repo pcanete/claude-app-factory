@@ -57,6 +57,14 @@ jobs:
           fi
           zcat backup/dump.sql.gz | grep -c "CREATE TABLE" | xargs echo "Tablas en el respaldo:"
 
+      - name: Store the backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ github.run_id }}
+          path: backup/dump.sql.gz
+          retention-days: 90
+          if-no-files-found: error
+
       # Recién ahora, con el volcado ya guardado, se vence la auditoría vieja. El orden
       # importa: si la purga corriera antes, un respaldo fallido dejaría los eventos
       # borrados y sin copia.
@@ -73,14 +81,6 @@ jobs:
           node --version
           npm install pg@8 --no-save --silent
           DATABASE_URL="$DATABASE_URL_DIRECT" node scripts/prune-audit.mjs
-
-      - name: Store the backup
-        uses: actions/upload-artifact@v4
-        with:
-          name: backup-${{ github.run_id }}
-          path: backup/dump.sql.gz
-          retention-days: 90
-          if-no-files-found: error
 
       # Lo último, y sólo si todo lo anterior salió bien: sin esta anotación, a las 48 horas
       # la aplicación le avisa a quien administra que falta el respaldo.

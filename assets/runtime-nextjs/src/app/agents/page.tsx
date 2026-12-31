@@ -8,6 +8,7 @@ import { countAgentEvents, listAgentEvents, listManagedAgents } from "@/platform
 import { Pagination } from "@/components/pagination";
 import { requireUserManagementAccess } from "@/lib/auth";
 import { listManagedUsers } from "@/platform/users/store";
+import { listarEspacios } from "@/platform/spaces/store";
 import { formatDateTimeValue } from "@/lib/presentation";
 import { runtimeSpec } from "@/lib/spec";
 
@@ -44,7 +45,7 @@ export default async function AgentsPage({
   const protocolo = cabeceras.get("x-forwarded-proto") ?? "https";
   // Con la dirección de su espacio, quien está en varios conecta el que corresponde. La
   // instalación de una sola organización conserva la dirección corta.
-  const rutaMcp = actor.spaceSlug === "principal" ? "/api/mcp" : `/api/mcp/e/${actor.spaceSlug}`;
+  const rutaMcp = (await listarEspacios()).length === 1 ? "/api/mcp" : `/api/mcp/e/${actor.spaceSlug}`;
   const endpointMcp = anfitrion ? `${protocolo}://${anfitrion}${rutaMcp}` : rutaMcp;
   return (
     <>

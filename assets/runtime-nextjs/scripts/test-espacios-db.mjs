@@ -54,13 +54,26 @@ try {
   comprobar("dos veces en el mismo no", await alta(a.id, "ana") === null);
   comprobar("la cuenta de personas es la de su espacio", (await enA(userSummary)).total === 3 && (await enB(userSummary)).total === 2);
   const cambiar = (espacio, id, datos) => transaccionSistema(async (c) => updateManagedUser(c, await getManagedUserForUpdate(c, id), datos), espacio);
-  await cambiar(a.id, ana, { email: "otra@prueba.example", displayName: "Otra", roleKey: comun, active: false });
+  await rechaza("desde un espacio no se le cambia el correo a quien está en otro", () => cambiar(a.id, ana, { email: correo("otra"), displayName: "ana", roleKey: comun, active: true }), /CORREO_VERIFICADO/);
+  await cambiar(a.id, ana, { email: correo("ana"), displayName: "Otra", roleKey: comun, active: false });
   const anaEnB = await enB(() => getManagedUser(ana));
   comprobar("desactivarla en uno no la toca en el otro, ni le cambia el correo", anaEnB.active && anaEnB.email === correo("ana") && !(await enA(() => getManagedUser(ana))).active);
   await transaccionSistema((c) => deleteManagedUser(c, ana), a.id);
   comprobar("sacarla de uno la deja en el otro", (await enA(() => getManagedUser(ana))) === null && (await enB(() => getManagedUser(ana)))?.id === ana);
   await transaccionSistema((c) => deleteManagedUser(c, b.titular.id), b.id);
   comprobar("al titular no se lo saca", (await enB(() => getManagedUser(b.titular.id)))?.owner === true);
+
+  // El correo de quien ya entró es el que verificó: con el de otro recibiría sus espacios.
+  const eva = await alta(a.id, "eva");
+  await cambiar(a.id, eva, { email: correo("eva2"), displayName: "eva", roleKey: comun, active: true });
+  comprobar("un correo mal cargado se corrige antes de que entre", (await enA(() => getManagedUser(eva))).email === correo("eva2"));
+  await sqlSistema("UPDATE app_user SET auth_subject = $2 WHERE id = $1", [eva, `real-${marca}`]);
+  await rechaza("y después de entrar no se cambia por el de otro", () => cambiar(a.id, eva, { email: correo("directora"), displayName: "eva", roleKey: comun, active: true }), /CORREO_VERIFICADO/);
+  await sqlSistema("UPDATE app_user SET active = FALSE WHERE id = $1", [eva]);
+  await sqlSistema("UPDATE app_membership SET active = FALSE WHERE user_id = $1", [eva]);
+  await alta(b.id, "eva2");
+  const suyos = await sqlSistema("SELECT space_id AS id FROM app_membership WHERE user_id = $1 AND active", [eva]);
+  comprobar("quien fue desactivado en uno entra al que lo suma, y sólo a ése", (await enB(() => getManagedUser(eva))).active && suyos.length === 1 && suyos[0].id === b.id);
 
   // Configuración y conectores.
   const guardar = (valor) => withTransaction((c) => setSetting(c, { namespace: "prueba", key: "clave", value: valor }));

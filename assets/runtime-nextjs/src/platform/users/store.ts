@@ -184,7 +184,15 @@ export async function createManagedUser(client: PoolClient, input: ManagedUserIn
   return membresia ? persona.id : null;
 }
 
+/**
+ * El correo decide quién entra y a quién se invita, así que sólo se corrige mientras nadie entró
+ * con él. Después es el que verificó la persona: si se pudiera cambiar, alguien pondría el de otro
+ * y recibiría los espacios a los que inviten a ese otro.
+ */
+export const correoEditable = (persona: ManagedUser) => !persona.shared && isPendingIdentity(persona.authSubject);
+
 export async function updateManagedUser(client: PoolClient, before: ManagedUser, input: ManagedUserInput) {
+  if (before.email !== input.email && !correoEditable(before)) throw new Error("CORREO_VERIFICADO");
   if (!before.shared) {
     await transactionSql(
       client,
@@ -199,7 +207,7 @@ export async function updateManagedUser(client: PoolClient, before: ManagedUser,
     [before.id, input.roleKey, input.active],
   );
   // Una cuenta desactivada antes de que hubiera espacios vuelve a entrar si acá se la activa.
-  if (input.active && !before.active && !before.shared) await transactionSql(client, "UPDATE app_user SET active = TRUE WHERE id = $1", [before.id]);
+  if (input.active && !before.active) await transactionSql(client, "UPDATE app_user SET active = TRUE WHERE id = $1", [before.id]);
 }
 
 /**

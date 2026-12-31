@@ -49,6 +49,9 @@ export async function personaPorCorreo(client: PoolClient, entrada: { email: str
   if (creada) return { id: creada.id, nueva: true };
   const [existente] = await transactionSql<{ id: string }>(client, "SELECT id FROM app_user WHERE lower(email) = $1", [entrada.email]);
   if (!existente) throw new Error("No se pudo crear la persona.");
+  // Desactivada antes de que hubiera espacios: entra a éste. Donde la desactivaron sigue afuera,
+  // porque eso lo dice su membresía.
+  await client.query("UPDATE app_user SET active = TRUE WHERE id = $1 AND NOT active", [existente.id]);
   return { id: existente.id, nueva: false };
 }
 

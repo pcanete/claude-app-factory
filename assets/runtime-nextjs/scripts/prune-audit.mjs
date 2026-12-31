@@ -18,6 +18,8 @@ import { databaseConfig } from "./db-connection.mjs";
 
 const { Client } = pg;
 const POR_DEFECTO = 365;
+const MINIMO = 30;
+const MAXIMO = 3650;
 
 const client = new Client(databaseConfig({ direct: true }));
 await client.connect();
@@ -33,10 +35,11 @@ try {
     const crudo = configurada.rows[0]?.value;
     const dias = Number.isInteger(crudo) ? crudo : POR_DEFECTO;
 
-    if (!Number.isInteger(dias) || dias < 30) {
-      throw new Error(
-        `La retención configurada (${JSON.stringify(crudo)}) no es válida. Debe ser un entero de al menos 30 días.`,
-      );
+    // Lo que configuró un espacio no puede frenar a los demás, ni al respaldo: ante la duda no
+    // se borra nada suyo y se avisa.
+    if (dias < MINIMO || dias > MAXIMO) {
+      console.warn(`::warning::Espacio ${espacio.id}: la retención configurada no es válida (entre ${MINIMO} y ${MAXIMO} días). No se venció nada.`);
+      continue;
     }
 
     const anteriores = await client.query("SELECT count(*)::int AS total FROM app_audit_log WHERE space_id = $1", [espacio.id]);

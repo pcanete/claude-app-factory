@@ -201,6 +201,20 @@ ALTER TABLE app_setting DROP CONSTRAINT app_setting_pkey;
 ALTER TABLE app_setting ADD PRIMARY KEY (space_id, namespace, key);
 ALTER TABLE app_agent_mutation DROP CONSTRAINT app_agent_mutation_principal_pkey;
 ALTER TABLE app_agent_mutation ADD CONSTRAINT app_agent_mutation_principal_pkey PRIMARY KEY (space_id, principal_id, idempotency_key);
+-- Mientras hay un solo espacio se conservan las llaves de antes: la versión anterior de la
+-- aplicación las nombra al escribir, y tiene que poder seguir (o volver) sobre esta base.
+CREATE UNIQUE INDEX app_setting_un_solo_espacio ON app_setting (namespace, key);
+CREATE UNIQUE INDEX app_agent_mutation_un_solo_espacio ON app_agent_mutation (principal_id, idempotency_key);
+CREATE OR REPLACE FUNCTION app_space_second() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  DROP INDEX IF EXISTS public.app_setting_un_solo_espacio;
+  DROP INDEX IF EXISTS public.app_agent_mutation_un_solo_espacio;
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER app_space_second AFTER INSERT ON app_space FOR EACH STATEMENT EXECUTE FUNCTION app_space_second();
 ALTER TABLE app_resource DROP CONSTRAINT app_resource_nombre_version_key;
 ALTER TABLE app_resource ADD CONSTRAINT app_resource_nombre_version_key UNIQUE (space_id, nombre, version);
 DROP INDEX app_agent_name_normalized_uidx;
