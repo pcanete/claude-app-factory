@@ -43,6 +43,7 @@ import {
 } from "@/platform/settings/store";
 import { withTransaction } from "@/lib/db";
 import { generatedCapabilities } from "@/generated/permissions";
+import { nombreCorto } from "@/platform/mcp/connection";
 import { motivoParaNoEscribirAMano } from "@/platform/processes/engine";
 import { registrarHerramientasDePedidos } from "@/platform/pedidos/tools";
 import { registrarHerramientasDeProcesos, type Rastreo } from "@/platform/processes/tools";
@@ -158,7 +159,7 @@ function recordForAgent(entity: EntitySpec, record: Record<string, unknown>) {
 export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: string) {
   const server = new McpServer(
     {
-      name: `${runtimeSpec.app.key}-factory`,
+      name: `${nombreCorto()}-factory`,
       version: "0.1.0",
     },
     instructions ? { instructions } : undefined,
@@ -596,7 +597,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
           };
         }));
         const snapshot = {
-          app: { key: runtimeSpec.app.key, name: runtimeSpec.app.name },
+          app: { key: nombreCorto(), name: runtimeSpec.app.name },
           generated_at: new Date().toISOString(),
           entities,
         };

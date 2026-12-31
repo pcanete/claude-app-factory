@@ -1,5 +1,19 @@
 import { runtimeSpec } from "@/lib/spec";
 
+function enMinusculas(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** El nombre visible de la aplicación como identificador: lo que puede ver cualquier espacio. */
+export function nombreCorto() {
+  return enMinusculas(runtimeSpec.app.name) || "aplicacion";
+}
+
 /**
  * El nombre con el que una credencial se registra en la máquina de quien la usa.
  *
@@ -12,17 +26,12 @@ import { runtimeSpec } from "@/lib/spec";
  * Por eso el nombre lleva la clave de la aplicación adelante: dos aplicaciones distintas
  * nunca chocan, aunque sus agentes se llamen igual. Dentro de una misma aplicación, la
  * unicidad la garantiza el servidor al crear el agente. En una instalación con varios espacios
- * esa garantía es por espacio: los que no son el primero llevan también su dirección corta.
+ * esa garantía es por espacio: los que no son el primero llevan su dirección corta, y el nombre visible de
+ * la aplicación en vez de su clave, que suele ser la de la organización que la instaló.
  */
 export function connectionSlug(agentName: string, espacio?: string) {
-  const propio = agentName
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 32);
-  const aplicacion = [runtimeSpec.app.key.replace(/_/g, "-"), espacio].filter(Boolean).join("-");
+  const propio = enMinusculas(agentName).slice(0, 32);
+  const aplicacion = espacio ? `${nombreCorto()}-${espacio}` : runtimeSpec.app.key.replace(/_/g, "-");
   return propio ? `${aplicacion}-${propio}` : aplicacion;
 }
 
