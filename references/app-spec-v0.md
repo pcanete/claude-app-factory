@@ -104,7 +104,8 @@ Tipos de campo soportados en v0:
 
 Opciones de un campo:
 
-- `required`, `unique`, `searchable`: booleanos.
+- `required`, `unique`, `searchable`: booleanos. Un `long_text` con `searchable` se busca igual, pero no
+  lleva índice: PostgreSQL rechazaría los textos largos.
 - `default`: escalar compatible con el tipo.
 - `options`: arreglo de `{key,label}` para campos `enum`, y opcional para `tags`.
 - `help`: explicación para quien lo usa.

@@ -21,6 +21,22 @@ class EvolutionTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
 
+    def test_searchable_long_text_never_gets_an_index(self) -> None:
+        base = copy.deepcopy(self.spec)
+        equipment = next(entity for entity in base["entities"] if entity["key"] == "equipment")
+        equipment["fields"].append({"key": "historia", "label": "Historia", "type": "long_text"})
+        proposed = copy.deepcopy(base)
+        equipment = next(entity for entity in proposed["entities"] if entity["key"] == "equipment")
+        equipment["fields"][-1]["searchable"] = True
+        equipment["fields"].append(
+            {"key": "bitacora", "label": "Bitácora", "type": "long_text", "searchable": True}
+        )
+        plan = plan_evolution(base, proposed)
+        self.assertTrue(plan.safe_to_apply)
+        sql = "\n".join(plan.sql)
+        self.assertIn('ADD COLUMN "bitacora"', sql)
+        self.assertNotIn("CREATE INDEX", sql)
+
     def test_additive_field_and_rule_are_safe(self) -> None:
         proposed = copy.deepcopy(self.spec)
         equipment = next(entity for entity in proposed["entities"] if entity["key"] == "equipment")

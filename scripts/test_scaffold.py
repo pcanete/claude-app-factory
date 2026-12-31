@@ -32,6 +32,21 @@ class ScaffoldTests(unittest.TestCase):
     def test_example_is_valid(self) -> None:
         self.assertEqual(validate_spec(self.spec), [])
 
+    def test_searchable_long_text_has_no_index(self) -> None:
+        # Un btree sobre un texto largo hace que la base rechace la nota al guardarla.
+        spec = copy.deepcopy(self.spec)
+        spec["entities"][0]["fields"].extend(
+            [
+                {"key": "nota_larga", "label": "Nota", "type": "long_text", "searchable": True},
+                {"key": "nota_corta", "label": "Corta", "type": "text", "searchable": True},
+            ]
+        )
+        self.assertEqual(validate_spec(spec), [])
+        sql = compile_sql(spec)
+        entity = spec["entities"][0]["key"]
+        self.assertNotIn(f'"ix_{entity}_nota_larga"', sql)
+        self.assertIn(f'"ix_{entity}_nota_corta"', sql)
+
     def test_duplicate_field_is_rejected(self) -> None:
         spec = copy.deepcopy(self.spec)
         spec["entities"][0]["fields"].append(copy.deepcopy(spec["entities"][0]["fields"][0]))
