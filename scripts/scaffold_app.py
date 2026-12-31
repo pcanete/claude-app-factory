@@ -43,7 +43,7 @@ RULE_VALUE_OPERATORS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "
 RULE_STATE_OPERATORS = {"is_empty", "is_not_empty", "changed", "not_changed"}
 # Capacidades administrativas: se declaran por rol en vez de inferirse de que un
 # rol tenga todos los permisos sobre todas las entidades.
-PLATFORM_VERSION = "2.16.0"
+PLATFORM_VERSION = "2.17.0"
 
 CAPABILITIES = {"manage_users", "view_audit", "view_rules", "deliver_orders"}
 SYSTEM_FIELDS = {"id", "created_at", "updated_at"}
@@ -223,6 +223,19 @@ ICON_NAMES = frozenset(
 )
 
 
+def validate_spaces(item: dict[str, Any], path: str, errors: list[str]) -> None:
+    """`spaces`: las direcciones cortas de los espacios que ven este campo o esta opción."""
+    if "spaces" not in item:
+        return
+    spaces = item["spaces"]
+    if not isinstance(spaces, list) or not spaces:
+        errors.append(f"{path}.spaces must be a non-empty array when declared.")
+        return
+    for space in spaces:
+        if not isinstance(space, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", space):
+            errors.append(f"{path}.spaces must contain space slugs in lowercase.")
+
+
 def validate_icon(value: Any, path: str, errors: list[str]) -> None:
     """Un ícono del menú tiene que existir en el set de la plataforma: no se dibuja lo que no está."""
     if value is None:
@@ -375,6 +388,24 @@ def validate_spec(spec: Any) -> list[str]:
                         errors.append(f"Duplicate enum option '{key}' at {field_path}.")
                     if "default" in field and field["default"] not in option_keys:
                         errors.append(f"{field_path}.default must reference an enum option key.")
+            validate_spaces(field, field_path, errors)
+            if "spaces" in field:
+                # Donde no se ve no se puede completar, y una pantalla sin su título no se entiende.
+                if field.get("required"):
+                    errors.append(f"{field_path} cannot be required and limited to some spaces.")
+                if field_key == entity.get("title_field"):
+                    errors.append(f"{field_path} is the title_field and cannot be limited to some spaces.")
+            field_options = field.get("options") if isinstance(field.get("options"), list) else []
+            for option_index, option in enumerate(field_options):
+                if not isinstance(option, dict):
+                    continue
+                validate_spaces(option, f"{field_path}.options[{option_index}]", errors)
+                if "spaces" in option and option.get("key") == field.get("default"):
+                    errors.append(f"{field_path}.default cannot be an option limited to some spaces.")
+            if field.get("required") and field_options and all(
+                isinstance(option, dict) and "spaces" in option for option in field_options
+            ):
+                errors.append(f"{field_path} is required and needs at least one option for every space.")
         for key in duplicates(field_keys):
             errors.append(f"Duplicate field key '{key}' in entity '{entity_key}'.")
         field_key_set = set(field_keys)

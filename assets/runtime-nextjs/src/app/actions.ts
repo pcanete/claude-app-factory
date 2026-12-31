@@ -13,7 +13,7 @@ import {
 import { withTransaction } from "@/lib/db";
 import { deleteRecord, getRecord, insertRecord, recordInputFromForm, updateRecord } from "@/lib/repository";
 import { applyRules, RuleBlockedError } from "@/lib/rules";
-import { getEntity, requireEntity } from "@/lib/spec";
+import { getEntity, entityForSpace, requireEntity } from "@/lib/spec";
 import { revalidateAfterWrite } from "@/lib/revalidation";
 import { motivoParaNoEscribirAMano } from "@/platform/processes/engine";
 
@@ -22,7 +22,7 @@ export async function createRecordAction(entityKey: string, formData: FormData) 
   const aMano = motivoParaNoEscribirAMano(entityKey, "create");
   if (aMano) redirect(`/procesos?error=${encodeURIComponent(aMano)}`);
   const access = recordAccessForUser(user);
-  const entity = requireEntity(entityKey);
+  const entity = entityForSpace(requireEntity(entityKey), user.spaceSlug);
   const values = prepareRecordCreate(entity, recordInputFromForm(entity, formData, "create"), access);
   let id: string | null = null;
   let blockedMessage: string | null = null;
@@ -55,7 +55,7 @@ export async function updateRecordAction(entityKey: string, id: string, formData
   const aMano = motivoParaNoEscribirAMano(entityKey, "update");
   if (aMano) redirect(`/procesos?error=${encodeURIComponent(aMano)}`);
   const access = recordAccessForUser(user);
-  const entity = requireEntity(entityKey);
+  const entity = entityForSpace(requireEntity(entityKey), user.spaceSlug);
   const values = recordInputFromForm(entity, formData, "update");
   assertRecordOwnershipChange(entity, values, access);
   let blockedMessage: string | null = null;

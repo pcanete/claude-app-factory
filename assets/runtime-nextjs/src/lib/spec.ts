@@ -25,7 +25,13 @@ export type FieldSpec = {
   searchable?: boolean;
   default?: unknown;
   help?: string;
-  options?: Array<{ key: string; label: string }>;
+  options?: Array<{ key: string; label: string; spaces?: string[] }>;
+  /**
+   * De qué espacios es este campo, por su dirección corta (2.17.0). Sin declarar, es de todos.
+   * Sirve para lo que quedó de una organización —la lista de su gente, sus productos— en una
+   * instalación que después alojó a otras. Una opción lleva la misma marca.
+   */
+  spaces?: string[];
 };
 
 export type RelationshipSpec = {
@@ -151,6 +157,23 @@ export function requireEntity(entityKey: string): EntitySpec {
   const entity = getEntity(entityKey);
   if (!entity) throw new Error(`Entidad desconocida: ${entityKey}`);
   return entity;
+}
+
+/**
+ * La entidad como la ve un espacio: sin los campos ni las opciones que son de otro.
+ *
+ * No es lo que separa los datos —eso lo hace la base— sino el vocabulario. Si no se sabe en
+ * qué espacio se está, lo que tiene dueño no se muestra.
+ */
+export function entityForSpace(entity: EntitySpec, spaceSlug: string | null | undefined): EntitySpec {
+  const esDeAca = (marca: { spaces?: string[] }) => !marca.spaces || Boolean(spaceSlug && marca.spaces.includes(spaceSlug));
+  if (entity.fields.every((field) => esDeAca(field) && (field.options ?? []).every(esDeAca))) return entity;
+  return {
+    ...entity,
+    fields: entity.fields.filter(esDeAca).map((field) => field.options
+      ? { ...field, options: field.options.filter(esDeAca) }
+      : field),
+  };
 }
 
 export function getView(viewKey: string): ViewSpec | null {

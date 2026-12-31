@@ -105,7 +105,7 @@ export function AgentCreateForm({
             <select className="control" defaultValue="admin" name="role_key">
               {roles.map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
             </select>
-            <span className="field-help">Define sobre qué entidades puede trabajar.</span>
+            <span className="field-help">Define sobre qué entidades puede trabajar. Nunca puede más que su responsable.</span>
           </label>
           <label className="field">
             <span className="field-label">Permisos</span>

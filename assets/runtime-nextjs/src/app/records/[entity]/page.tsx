@@ -9,7 +9,7 @@ import { RecordTable } from "@/components/record-table";
 import { canAccessRelationshipOptions, hasPermission, requirePermission } from "@/lib/auth";
 import { recordsForClient } from "@/lib/presentation";
 import { countFilteredRecords, listRecords, relationshipOptions } from "@/lib/repository";
-import { getEntity, runtimeSpec } from "@/lib/spec";
+import { entityForSpace, getEntity, runtimeSpec } from "@/lib/spec";
 import { firstParam, parseListQuery, type RawSearchParams } from "@/lib/view-query";
 
 export const dynamic = "force-dynamic";
@@ -21,9 +21,10 @@ type Props = {
 
 export default async function EntityListPage({ params, searchParams }: Props) {
   const [{ entity: entityKey }, requested] = await Promise.all([params, searchParams]);
-  const entity = getEntity(entityKey);
-  if (!entity) notFound();
-  const user = await requirePermission(entity.key, "list");
+  const declarada = getEntity(entityKey);
+  if (!declarada) notFound();
+  const user = await requirePermission(declarada.key, "list");
+  const entity = entityForSpace(declarada, user.spaceSlug);
   const access = recordAccessForUser(user);
   const canCreate = hasPermission(user, entity.key, "create");
   const canRead = hasPermission(user, entity.key, "read");

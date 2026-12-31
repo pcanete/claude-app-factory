@@ -109,7 +109,7 @@ comporta la aplicación es una superficie distinta de leer y escribir sus datos,
 otorga eligiéndola. Aun otorgada, sólo sirve si además el rol de la credencial tiene la
 capacidad `manage_users`: el alcance habilita, el rol autoriza, y hacen falta los dos.
 
-El token se imprime una sola vez. Guardalo como secreto del agente consumidor; PostgreSQL conserva sólo su hash SHA-256. El rol debe existir en AppSpec. Una operación se autoriza únicamente cuando coinciden el alcance de la credencial y el permiso `list`, `read`, `create`, `update` o `delete` de ese rol sobre la entidad. Lo mismo vale para la configuración del sistema: un token de sólo lectura emitido para un rol administrador no puede escribirla.
+El token se imprime una sola vez. Guardalo como secreto del agente consumidor; PostgreSQL conserva sólo su hash SHA-256. El rol debe existir en AppSpec. Una operación se autoriza únicamente cuando coinciden el alcance de la credencial y el permiso `list`, `read`, `create`, `update` o `delete` de ese rol sobre la entidad. Y un agente nunca puede más que su persona (2.17.0): si el rol de quien responde por él no tiene ese permiso, el agente tampoco, aunque la credencial tenga uno más alto; bajarle el rol a la persona baja a sus agentes en el acto. Lo mismo vale para la configuración del sistema: un token de sólo lectura emitido para un rol administrador no puede escribirla.
 
 Todo cambio de configuración por MCP queda en `app_audit_log` con la identidad de quien lo hizo —`agent_id` para una credencial de agente, `actor_id` para una persona por OAuth—, igual que si se hubiera hecho desde el panel.
 

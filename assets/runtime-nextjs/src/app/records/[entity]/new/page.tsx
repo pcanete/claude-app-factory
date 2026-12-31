@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { RecordForm } from "@/components/record-form";
 import { canAccessRelationshipOptions, requirePermission } from "@/lib/auth";
 import { relationshipOptions } from "@/lib/repository";
-import { getEntity, relationFields } from "@/lib/spec";
+import { entityForSpace, getEntity, relationFields } from "@/lib/spec";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +16,10 @@ export default async function NewRecordPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ entity: entityKey }, query] = await Promise.all([params, searchParams]);
-  const entity = getEntity(entityKey);
-  if (!entity) notFound();
-  const user = await requirePermission(entity.key, "create");
+  const declarada = getEntity(entityKey);
+  if (!declarada) notFound();
+  const user = await requirePermission(declarada.key, "create");
+  const entity = entityForSpace(declarada, user.spaceSlug);
   if (!canAccessRelationshipOptions(user, entity)) return notFound();
   const options = await relationshipOptions(entity, recordAccessForUser(user));
   // «Nueva actividad» desde la ficha de un compromiso llega con `?compromiso_id=…`: la

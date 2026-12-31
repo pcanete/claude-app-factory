@@ -147,7 +147,7 @@ export default async function ProcesoPage({
   if (ficha?.skill?.nombre && !requisitos.some((r) => r.tipo === "skill" && r.nombre === ficha.skill!.nombre)) {
     requisitos.unshift({ nombre: ficha.skill.nombre, tipo: "skill", verificar: "que esté instalada", ...(ficha.skill.repo ? { instalar: ficha.skill.repo } : {}) });
   }
-  const sinCompletar = !datos.requisitos.length || !datos.registro.length || !datos.carpeta;
+  const sinCompletar = !datos.requisitos.length || !datos.registro.length || (!almacen && !datos.carpeta);
 
   return (
     <>
@@ -228,7 +228,7 @@ export default async function ProcesoPage({
           )}
           <div className="sheet-item">
             <div className="card-label">Dónde se guarda</div>
-            <div className="sheet-value">{datos.carpeta ? <code>{datos.carpeta}</code> : "Sin carpeta definida"}</div>
+            <div className="sheet-value">{datos.carpeta ? <code>{datos.carpeta}</code> : almacen ? "En la aplicación" : "Sin carpeta definida"}</div>
           </div>
         </div>
         <div className="sheet-ask">

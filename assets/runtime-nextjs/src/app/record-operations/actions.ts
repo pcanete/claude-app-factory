@@ -8,7 +8,7 @@ import { recordAccessForUser, type RecordAccessContext } from "@/lib/record-acce
 import { withTransaction } from "@/lib/db";
 import { getRecord, updateRecord } from "@/lib/repository";
 import { applyRules, RuleBlockedError } from "@/lib/rules";
-import { type FieldSpec, requireEntity, requireView, runtimeSpec } from "@/lib/spec";
+import { type FieldSpec, entityForSpace, requireEntity, requireView, runtimeSpec } from "@/lib/spec";
 
 export type RecordOperationResult = { ok: true; updated: number } | { ok: false; error: string };
 
@@ -83,7 +83,7 @@ export async function bulkSetRecordsAction(
   const view = requireView(viewKey);
   if (view.type !== "table" || !view.entity) return { ok: false, error: "La vista no admite edición masiva." };
   const user = await requirePermission(view.entity, "update");
-  const entity = requireEntity(view.entity);
+  const entity = entityForSpace(requireEntity(view.entity), user.spaceSlug);
   const allowed = new Set(view.bulk_edit_fields ?? []);
   const field = entity.fields.find((candidate) => candidate.key === fieldKey && allowed.has(candidate.key) && ["enum", "boolean"].includes(candidate.type));
   if (!field) return { ok: false, error: "El campo no está habilitado para edición masiva." };
@@ -126,7 +126,7 @@ export async function setRecordFieldAction(
   rawValue: string,
 ): Promise<RecordOperationResult> {
   const user = await requirePermission(entityKey, "update");
-  const entity = requireEntity(entityKey);
+  const entity = entityForSpace(requireEntity(entityKey), user.spaceSlug);
   const field = entity.fields.find((candidate) => candidate.key === fieldKey && ["enum", "boolean"].includes(candidate.type));
   if (!field) return { ok: false, error: "Ese campo no se cambia desde acá." };
   if (!UUID.test(recordId)) return { ok: false, error: "La selección contiene identificadores inválidos." };
@@ -159,7 +159,7 @@ export async function moveRecordAction(viewKey: string, recordId: string, target
   }
   if (!UUID.test(recordId)) return { ok: false, error: "La selección contiene identificadores inválidos." };
   const user = await requirePermission(view.entity, "update");
-  const entity = requireEntity(view.entity);
+  const entity = entityForSpace(requireEntity(view.entity), user.spaceSlug);
   const field = entity.fields.find((candidate) => candidate.key === view.group_by && candidate.type === "enum");
   if (!field?.options?.some((option) => option.key === targetKey)) return { ok: false, error: "La columna de destino no es válida." };
   try {
@@ -241,7 +241,7 @@ export async function rescheduleRecordAction(viewKey: string, recordId: string, 
   if (!UUID.test(recordId)) return { ok: false, error: "La selección contiene identificadores inválidos." };
   if (!validDateKey(targetDate)) return { ok: false, error: "La fecha de destino no es válida." };
   const user = await requirePermission(view.entity, "update");
-  const entity = requireEntity(view.entity);
+  const entity = entityForSpace(requireEntity(view.entity), user.spaceSlug);
   const startField = entity.fields.find((candidate) => candidate.key === view.date_field && ["date", "datetime"].includes(candidate.type));
   const endField = view.end_date_field
     ? entity.fields.find((candidate) => candidate.key === view.end_date_field && ["date", "datetime"].includes(candidate.type))

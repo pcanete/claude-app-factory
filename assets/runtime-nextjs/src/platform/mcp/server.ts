@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import { marcas } from "@/platform/mcp/annotations";
 import { z } from "zod";
-import { agentEntities, requireAgentPermission } from "@/platform/mcp/access";
+import { agentEntities, requireAgentPermission, rolesDelAgente } from "@/platform/mcp/access";
 import {
   assertRecordOwnershipChange,
   prepareRecordCreate,
@@ -33,7 +33,7 @@ import {
 } from "@/lib/attachments";
 import { applyRules } from "@/lib/rules";
 import { revalidateAfterWrite } from "@/lib/revalidation";
-import { relationFields, requireEntity, runtimeSpec } from "@/lib/spec";
+import { type EntitySpec, relationFields, runtimeSpec } from "@/lib/spec";
 import {
   deleteSetting,
   getSetting,
@@ -142,8 +142,7 @@ async function traced(
   }
 }
 
-function recordForAgent(entityKey: string, record: Record<string, unknown>) {
-  const entity = requireEntity(entityKey);
+function recordForAgent(entity: EntitySpec, record: Record<string, unknown>) {
   return Object.fromEntries([
     ["id", record.id],
     ...entity.fields.map((field) => [field.key, record[field.key]]),
@@ -225,8 +224,9 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
   // cosas -- el alcance de la credencial Y el permiso del rol -- y la configuración
   // quedó afuera: con sólo mirar el rol, un token de lectura emitido para un
   // administrador podía reescribir la configuración del sistema. Acá van juntas.
-  const capacidadAdministrativa = generatedCapabilities
-    ? (generatedCapabilities[agent.roleKey] ?? []).includes("manage_users")
+  const capacidades = generatedCapabilities;
+  const capacidadAdministrativa = capacidades
+    ? rolesDelAgente(agent).every((rol) => (capacidades[rol] ?? []).includes("manage_users"))
     : false;
   const puedeLeerConfiguracion = agent.scopes.includes("settings:read");
   const puedeAdministrar = capacidadAdministrativa && agent.scopes.includes("settings:write");
@@ -535,7 +535,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
             total,
             limit,
             offset,
-            records: records.map((record) => recordForAgent(entity.key, record)),
+            records: records.map((record) => recordForAgent(entity, record)),
           },
           resultCount: records.length,
         };
@@ -555,7 +555,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
       const record = await getRecord(entity.key, id, undefined, false, alcanceDeRegistros);
       return {
         value: record
-          ? { found: true, entityKey: entity.key, record: recordForAgent(entity.key, record) }
+          ? { found: true, entityKey: entity.key, record: recordForAgent(entity, record) }
           : { found: false, entityKey: entity.key, id },
         resultCount: record ? 1 : 0,
       };
@@ -592,7 +592,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
             key: entity.key,
             total,
             truncated: total > records.length,
-            records: records.map((record) => recordForAgent(entity.key, record)),
+            records: records.map((record) => recordForAgent(entity, record)),
           };
         }));
         const snapshot = {
@@ -653,7 +653,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
               recordId,
               result: {
                 entityKey: entity.key,
-                record: after ? recordForAgent(entity.key, after) : null,
+                record: after ? recordForAgent(entity, after) : null,
               },
             };
           },
@@ -712,7 +712,7 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
               recordId: id,
               result: {
                 entityKey: entity.key,
-                record: after ? recordForAgent(entity.key, after) : null,
+                record: after ? recordForAgent(entity, after) : null,
               },
             };
           },

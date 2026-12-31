@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/auth";
 import { IMPORT_PREVIEW_ROWS, importColumns } from "@/lib/data-transfer";
 import { getImportBatch } from "@/lib/import-batches";
 import { formatValue } from "@/lib/presentation";
-import { getEntity, runtimeSpec } from "@/lib/spec";
+import { entityForSpace, getEntity, runtimeSpec } from "@/lib/spec";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +17,10 @@ type Props = {
 
 export default async function ImportPage({ params, searchParams }: Props) {
   const [{ entity: entityKey }, query] = await Promise.all([params, searchParams]);
-  const entity = getEntity(entityKey);
-  if (!entity) notFound();
-  const user = await requirePermission(entity.key, "create");
+  const declarada = getEntity(entityKey);
+  if (!declarada) notFound();
+  const user = await requirePermission(declarada.key, "create");
+  const entity = entityForSpace(declarada, user.spaceSlug);
   const batch = query.batch ? await getImportBatch(query.batch, user.id, entity.key) : null;
   const columns = importColumns(entity);
   const appliedRuleCount = batch?.rows.reduce((total, row) => total + (row.rules?.length ?? 0), 0) ?? 0;

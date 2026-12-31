@@ -54,8 +54,8 @@ export async function authenticateOAuthUser(request: Request, token: string, esp
 
   // Sin nombre de espacio vale el primero en que estuvo, siga activo o no: si buscara otro, un
   // conector que ya está configurado pasaría a escribir en otra empresa sin avisar.
-  const [membresia] = await sqlSistema<{ space_id: string; name: string; role_key: string; entra: boolean }>(
-    `SELECT m.space_id, s.name, m.role_key, (m.active AND s.active) AS entra
+  const [membresia] = await sqlSistema<{ space_id: string; name: string; slug: string; role_key: string; entra: boolean }>(
+    `SELECT m.space_id, s.name, s.slug, m.role_key, (m.active AND s.active) AS entra
        FROM app_membership m JOIN app_space s ON s.id = m.space_id
       WHERE m.user_id = $1 AND ($2::text IS NULL OR s.slug = $2)
       ORDER BY m.created_at, s.id LIMIT 1`,
@@ -71,6 +71,7 @@ export async function authenticateOAuthUser(request: Request, token: string, esp
       roleKey: membresia.role_key,
       spaceId: membresia.space_id,
       spaceName: membresia.name,
+      spaceSlug: membresia.slug,
       scopes: USER_SCOPES,
       kind: "user",
     },

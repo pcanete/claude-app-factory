@@ -10,7 +10,7 @@ import { withTransaction } from "@/lib/db";
 import { completeImportBatch, createImportBatch, lockImportBatch } from "@/lib/import-batches";
 import { getRecord, insertRecord } from "@/lib/repository";
 import { applyRules } from "@/lib/rules";
-import { requireEntity } from "@/lib/spec";
+import { entityForSpace, requireEntity } from "@/lib/spec";
 
 export type ImportFormState = {
   issues: ImportIssue[];
@@ -22,7 +22,7 @@ export async function previewImportAction(
   formData: FormData,
 ): Promise<ImportFormState> {
   const user = await requirePermission(entityKey, "create");
-  const entity = requireEntity(entityKey);
+  const entity = entityForSpace(requireEntity(entityKey), user.spaceSlug);
   const file = formData.get("file");
   if (!(file instanceof File)) return { issues: [{ row: 0, message: "Seleccioná un archivo CSV o Excel." }] };
 
