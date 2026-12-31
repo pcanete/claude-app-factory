@@ -57,6 +57,7 @@ export async function instruccionesPara(principal: AgentPrincipal) {
     {
       aplicacion: runtimeSpec.app.name,
       descripcion: runtimeSpec.app.description,
+      espacio: principal.spaceName,
       nombre: principal.name,
       rol: principal.roleKey,
       rolEtiqueta,

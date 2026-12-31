@@ -1,14 +1,16 @@
 import Link from "@/components/enlace";
 import { clearDevelopmentRoleAction } from "@/app/dev-access/actions";
+import { ElegirEspacio } from "@/components/elegir-espacio";
 import { SessionSignOut } from "@/components/session-sign-out";
 import { clerkAuthConfigured } from "@/platform/auth/config";
-import { canManageUsers, canViewAudit, canViewRules, getCurrentUser, hasPermission, hasViewAccess } from "@/lib/auth";
+import { canManageUsers, canViewAudit, canViewRules, espaciosDeLaSesion, getCurrentUser, hasPermission, hasViewAccess } from "@/lib/auth";
 import { localPreviewAuthEnabled } from "@/lib/runtime-access";
 import { getEntity, runtimeSpec } from "@/lib/spec";
 import { agruparVistas } from "@/lib/view-groups";
 import { Icono } from "@/components/icono";
 import { pedidosDisponibles } from "@/platform/pedidos/motor";
 import { motorDisponible } from "@/platform/processes/engine";
+import { administraInstalacion } from "@/platform/spaces/store";
 
 /** Las entidades del motor de procesos: se ven desde la página de cada proceso, no desde el menú. */
 const ENTIDADES_DE_PROCESO = new Set(["proceso", "iteracion"]);
@@ -32,6 +34,8 @@ type Enlace = { key: string; label: string; href: string; icon?: string };
  */
 export async function Sidebar() {
   const user = await getCurrentUser();
+  const espacios = await espaciosDeLaSesion();
+  const instalacion = Boolean(user?.owner) && await administraInstalacion(user!.id);
   const motor = motorDisponible();
   const deProceso = (entityKey?: string) => motor && Boolean(entityKey) && ENTIDADES_DE_PROCESO.has(entityKey!);
 
@@ -67,6 +71,7 @@ export async function Sidebar() {
     ...(user && canViewAudit(user) ? [{ key: "agents", label: "Agentes", href: "/agents", icon: "bot" }] : []),
     ...(user && canViewAudit(user) ? [{ key: "audit", label: "Actividad", href: "/audit", icon: "clock" }] : []),
     ...(user && canViewRules(user) ? [{ key: "rules", label: "Reglas", href: "/rules", icon: "shield" }] : []),
+    ...(instalacion ? [{ key: "spaces", label: "Espacios", href: "/spaces", icon: "layers" }] : []),
     ...(user ? [{ key: "settings", label: "Configuración", href: "/settings", icon: "sliders" }] : []),
   ];
   // Sin vistas de dominio, los datos son lo único que hay para hacer: van abiertos.
@@ -105,6 +110,7 @@ export async function Sidebar() {
       </label>
 
       <nav className="nav" aria-label="Navegación principal">
+        {user && espacios.length > 1 && <ElegirEspacio actual={user.spaceId} espacios={espacios.map(({ id, name }) => ({ id, name }))} />}
         <Link className="nav-link home" href="/"><Icono nombre="compass" /><span>Por dónde empezar</span></Link>
 
         {miTrabajo.length > 0 && <div className="nav-section">Trabajo</div>}

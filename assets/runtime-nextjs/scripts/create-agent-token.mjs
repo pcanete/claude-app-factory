@@ -11,11 +11,12 @@ function argument(name) {
 
 const name = argument("name");
 const roleKey = argument("role");
+const spaceSlug = argument("space") ?? "principal";
 const ownerEmail = argument("owner")?.toLowerCase();
 const expiresDaysRaw = argument("expires-days");
 const access = argument("access") ?? "read";
 if (!name || !roleKey || !ownerEmail) {
-  throw new Error('Uso: pnpm mcp:agent:create -- --name "Riel" --role admin --owner persona@ejemplo.com [--access read|write|full|admin] [--expires-days 90]');
+  throw new Error('Uso: pnpm mcp:agent:create -- --name "Riel" --role admin --owner persona@ejemplo.com [--access read|write|full|admin] [--space principal] [--expires-days 90]');
 }
 if (name.length > 120 || !/^[a-z][a-z0-9_]{0,47}$/.test(roleKey)) {
   throw new Error("Nombre o rol inválido.");
@@ -48,18 +49,20 @@ try {
   if (!role.rowCount) throw new Error(`El rol ${roleKey} no existe en AppSpec.`);
   // Un agente responde ante una persona: sin responsable activo no se emite credencial.
   const owner = await client.query(
-    "SELECT id, active FROM app_user WHERE lower(email) = $1",
-    [ownerEmail],
+    `SELECT u.id, (u.active AND m.active) AS active, m.space_id
+       FROM app_user u JOIN app_membership m ON m.user_id = u.id JOIN app_space s ON s.id = m.space_id
+      WHERE lower(u.email) = $1 AND (s.slug = $2 OR ($2 = 'principal' AND (SELECT count(*) FROM app_space) = 1))`,
+    [ownerEmail, spaceSlug],
   );
-  if (!owner.rowCount) throw new Error(`No hay ningún usuario con el correo ${ownerEmail}.`);
+  if (!owner.rowCount) throw new Error(`No hay ningún usuario con el correo ${ownerEmail} en el espacio ${spaceSlug}.`);
   if (!owner.rows[0].active) throw new Error(`${ownerEmail} está desactivado y no puede ser responsable.`);
   const expiresAt = expiresDays === null
     ? null
     : new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1_000).toISOString();
   await client.query(
-    `INSERT INTO app_agent (name, token_hash, role_key, scopes, expires_at, owner_user_id, created_by_user_id)
-     VALUES ($1, $2, $3, $4::text[], $5)`,
-    [name, tokenHash, roleKey, scopes, expiresAt, owner.rows[0].id, owner.rows[0].id],
+    `INSERT INTO app_agent (name, token_hash, role_key, scopes, expires_at, owner_user_id, created_by_user_id, space_id)
+     VALUES ($1, $2, $3, $4::text[], $5, $6, $7, $8)`,
+    [name, tokenHash, roleKey, scopes, expiresAt, owner.rows[0].id, owner.rows[0].id, owner.rows[0].space_id],
   );
   console.log("Agente MCP creado. Guardá este token ahora; no puede recuperarse después:");
   console.log(token);

@@ -830,3 +830,6 @@ tbody tr:hover { background: #1a1d25; }
 .order-text { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; }
 .order-link { overflow-wrap: anywhere; }
 .order-action { margin-top: 16px; }
+.space-switch { padding: 0 8px 12px; }
+.space-switch .control { width: 100%; font-weight: 600; }
+.spaces-new { margin-top: 24px; }

@@ -14,7 +14,7 @@ const ORDEN = ["en_revision", "recibido", "en_curso", "esperando_cliente", "entr
 export default async function PedidosPage() {
   const user = await requireUser();
   if (!pedidosDisponibles() || !hasPermission(user, "proceso", "list")) notFound();
-  const todos = await listarPedidos({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" }, { cerrados: true });
+  const todos = await listarPedidos({ id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" }, { cerrados: true });
   const pedidos = [...todos].sort((a, b) => ORDEN.indexOf(a.estado) - ORDEN.indexOf(b.estado));
   return (
     <>

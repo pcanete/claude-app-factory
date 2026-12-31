@@ -41,8 +41,8 @@ const administra = runtimeSpec.roles.find((r) => r.capabilities?.includes("manag
 const comun = runtimeSpec.roles.find((r) => !r.capabilities?.includes("manage_users")).key;
 const marca = randomUUID().slice(0, 8);
 async function persona(rol) {
-  const [fila] = await sql("INSERT INTO app_user (auth_subject, email, display_name, role_key) VALUES ($1, $1, $2, $3) RETURNING id", [`${rol}-${marca}@prueba.example`, `Prueba ${rol}`, rol]);
-  return { id: fila.id, name: rol, roleKey: rol, scopes: ["records:read", "records:write"], kind: "user" };
+  const id = await personaDePrueba({ email: `${rol}-${marca}@prueba.example`, nombre: `Prueba ${rol}`, rol });
+  return { id, name: rol, roleKey: rol, scopes: ["records:read", "records:write"], kind: "user" };
 }
 async function proceso(nombre) {
   const definicion = { proceso: `${nombre}-${marca}`, pide: { titulo: "Pedí", campos: [{ clave: "que", pregunta: "¿Qué?", tipo: "texto" }] } };

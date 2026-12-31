@@ -92,6 +92,10 @@ try {
       throw error;
     }
   }
+
+  // Al final y siempre: una tabla que acaba de crear cualquiera de las migraciones queda bajo
+  // la regla de los espacios sin que su autor tenga que saberlo. Repetirlo no cambia nada.
+  await client.query("SELECT app_space_protect_all()");
 } finally {
   await client.end();
 }

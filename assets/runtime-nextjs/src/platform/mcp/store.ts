@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { sql } from "@/lib/db";
+import { sql, sqlSistema } from "@/lib/db";
 
 /**
  * Quién está operando por MCP.
@@ -15,6 +15,9 @@ export type AgentPrincipal = {
   id: string;
   name: string;
   roleKey: string;
+  /** El espacio en el que opera, y el único que ve. */
+  spaceId: string;
+  spaceName: string;
   scopes: string[];
   kind: "agent" | "user";
   /** Quién responde por esta credencial. Ausente sólo cuando `kind` es "user". */
@@ -31,6 +34,8 @@ type AgentRow = {
   owner_user_id: string | null;
   owner_role_key: string | null;
   owner_active: boolean | null;
+  space_id: string;
+  space_name: string;
 };
 
 function tokenHash(token: string) {
@@ -45,7 +50,7 @@ export async function authenticateAgentToken(token: string): Promise<AgentPrinci
   //
   // Cada uso corre el vencimiento (2.5.9): una credencial vence a los `renew_days` días sin
   // usarse, no a fecha fija. Una que ya venció no revive por intentar usarla.
-  const rows = await sql<AgentRow>(
+  const rows = await sqlSistema<AgentRow>(
     `UPDATE app_agent AS a
         SET last_used_at = now(),
             expires_at = CASE
@@ -57,19 +62,24 @@ export async function authenticateAgentToken(token: string): Promise<AgentPrinci
         AND a.token_hash = $1
         AND a.active = TRUE
         AND (a.expires_at IS NULL OR a.expires_at > now())
+        AND EXISTS (SELECT 1 FROM app_space s WHERE s.id = a.space_id AND s.active)
       RETURNING a.id, a.name, a.role_key, a.scopes,
                 a.owner_user_id,
-                (SELECT role_key FROM app_user WHERE id = a.owner_user_id) AS owner_role_key,
-                (SELECT active   FROM app_user WHERE id = a.owner_user_id) AS owner_active`,
+                a.space_id, (SELECT name FROM app_space WHERE id = a.space_id) AS space_name,
+                (SELECT m.role_key FROM app_membership m WHERE m.user_id = a.owner_user_id AND m.space_id = a.space_id) AS owner_role_key,
+                (SELECT m.active AND u.active FROM app_membership m JOIN app_user u ON u.id = m.user_id
+                  WHERE m.user_id = a.owner_user_id AND m.space_id = a.space_id) AS owner_active`,
     [tokenHash(token)],
   );
   const row = rows[0];
   if (!row) return null;
-  if (row.owner_user_id && row.owner_active === false) return null;
+  if (row.owner_user_id && row.owner_active !== true) return null;
   return {
     id: row.id,
     name: row.name,
     roleKey: row.role_key,
+    spaceId: row.space_id,
+    spaceName: row.space_name,
     scopes: row.scopes,
     kind: "agent" as const,
     ownerUserId: row.owner_user_id,

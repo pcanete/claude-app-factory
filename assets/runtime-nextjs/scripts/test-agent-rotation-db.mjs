@@ -39,10 +39,7 @@ let enUsoId = null;
 let olvidadaId = null;
 
 try {
-  await sql(
-    `INSERT INTO app_user ("id", "email", "display_name", "role_key", "active", "auth_subject") VALUES ($1, $2, $3, $4, TRUE, $5)`,
-    [persona, `rotacion-${persona}@prueba.local`, "Persona de prueba", rol, `prueba:${persona}`],
-  );
+  await personaDePrueba({ id: persona, email: `rotacion-${persona}@prueba.local`, nombre: "Persona de prueba", rol });
   // Una conexión que ya venció: se emite con un vencimiento en el pasado.
   const vieja = emitirCredencial(90, new Date(Date.now() - 100 * 24 * 60 * 60 * 1_000));
   agente = await withTransaction((client) => createManagedAgent(client, {
@@ -115,7 +112,7 @@ try {
     await sql("DELETE FROM app_agent_event WHERE agent_id = $1", [id]).catch(() => undefined);
     await sql("DELETE FROM app_agent WHERE id = $1", [id]);
   }
-  await sql("DELETE FROM app_user WHERE id = $1", [persona]).catch(() => undefined);
+  await borrarPersonasDePrueba([persona]).catch(() => undefined);
   await getPool().end();
 }
 

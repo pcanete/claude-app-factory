@@ -12,7 +12,7 @@ import {
   resolveAttachmentPolicy,
 } from "@/lib/attachments";
 import { recordAuditEvent } from "@/lib/audit";
-import { sql, withTransaction } from "@/lib/db";
+import { espacioActual, sql, withTransaction } from "@/lib/db";
 import { enParalelo } from "@/lib/en-paralelo";
 import { recordAccessForAgent, type RecordAccessContext } from "@/lib/record-access";
 import { deleteRecord, getRecord, insertRecord, listRecords, recordInputFromObject, relationshipOptions, updateRecord } from "@/lib/repository";
@@ -51,6 +51,8 @@ import {
 } from "@/platform/storage/archivos";
 import { soltarPedidosDelProceso } from "@/platform/pedidos/store";
 import { separarRepetidos } from "@/platform/storage/repetidos";
+import { enEspacio } from "@/platform/spaces/context";
+import { espacioDelRegistro } from "@/platform/spaces/store";
 import { firmarTicket, verificarTicket } from "@/platform/storage/ticket";
 import { applicationUrl } from "@/platform/auth/config";
 import { porNombre, vistaPreviaQueFalta } from "@/platform/storage/vista-previa";
@@ -719,8 +721,9 @@ export async function subirProducido(agent: AgentPrincipal, iteracion: string, a
 export async function subidasDelTicket(ticket: string) {
   if (!almacenConfigurado()) return null;
   const iteracion = verificarTicket(claveDeTickets(), ticket);
-  if (!iteracion) return null;
-  const archivos = await archivosDelRegistro("iteracion", iteracion, false);
+  const espacio = iteracion && await espacioDelRegistro("iteracion", iteracion);
+  if (!iteracion || !espacio) return null;
+  const archivos = await enEspacio(espacio, () => archivosDelRegistro("iteracion", iteracion, false));
   return {
     iteracion,
     subidas: archivos.filter((a) => a.status === "pendiente").map((archivo) => {
@@ -1039,7 +1042,8 @@ export async function publicarRecurso(agent: AgentPrincipal, entrada: {
   if (existente?.status === "publicado") {
     return { nombre: entrada.nombre, version: entrada.version, ya_publicada: true, mensaje: `La versión ${entrada.version} ya está publicada y no se pisa: no hay nada que subir. Si el contenido cambió, publicalo con otra versión.` };
   }
-  const clave = `recursos/${entrada.nombre}/${entrada.version}/${entrada.nombre}.zip`;
+  // Con el espacio adelante: dos organizaciones pueden publicar el mismo nombre y versión.
+  const clave = `recursos/${await espacioActual()}/${entrada.nombre}/${entrada.version}/${entrada.nombre}.zip`;
   await insertarVersionPendiente({
     nombre: entrada.nombre,
     tipo: entrada.tipo as TipoRecurso,

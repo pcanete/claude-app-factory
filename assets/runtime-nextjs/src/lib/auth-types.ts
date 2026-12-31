@@ -12,7 +12,13 @@ export type RuntimeUser = {
   authSubject: string;
   email: string;
   displayName: string;
+  /** El rol en el espacio en el que está ahora, no uno de la persona. */
   roleKey: string;
+  spaceId: string;
+  spaceName: string;
+  spaceSlug: string;
+  /** Titular del espacio: da y saca permisos, y nadie lo puede sacar. */
+  owner: boolean;
 };
 
 export type ProductionAuthAdapter = {

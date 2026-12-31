@@ -124,7 +124,7 @@ export async function setSetting(
     client,
     `INSERT INTO app_setting (namespace, key, value, updated_by, updated_by_agent, updated_at)
      VALUES ($1, $2, $3::jsonb, $4, $5, now())
-     ON CONFLICT (namespace, key)
+     ON CONFLICT (space_id, namespace, key)
      DO UPDATE SET value = EXCLUDED.value,
                    updated_by = EXCLUDED.updated_by,
                    updated_by_agent = EXCLUDED.updated_by_agent,

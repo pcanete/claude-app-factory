@@ -6,6 +6,9 @@ import { databaseConfig } from "./db-connection.mjs";
 
 const { Client } = pg;
 const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+// Corre en cada publicación: a quien ya está no le cambia nada. Nombrar titular a alguien que ya
+// existe, o devolverle el acceso, se pide a propósito: `pnpm auth:bootstrap --titular`.
+const nombrarTitular = process.argv.includes("--titular");
 const displayName = process.env.BOOTSTRAP_ADMIN_NAME?.trim() || email;
 
 if (!email || !/^\S+@\S+\.\S+$/.test(email)) throw new Error("Falta BOOTSTRAP_ADMIN_EMAIL válido.");
@@ -54,6 +57,17 @@ try {
   if (!role.rowCount) {
     throw new Error(`El rol ${roleKey} no existe en la base: aplicá las migraciones antes de crear el administrador.`);
   }
+  const [espacio] = (await client.query("SELECT id FROM app_space ORDER BY created_at, id LIMIT 1")).rows;
+  const [hay] = (await client.query(
+    "SELECT count(*)::int AS gente, coalesce(bool_or(owner), FALSE) AS titular FROM app_membership WHERE space_id = $1",
+    [espacio.id],
+  )).rows;
+  if (nombrarTitular && hay.titular) throw new Error("El espacio ya tiene titular.");
+  /** El primero en llegar a un espacio vacío queda como titular. */
+  const sumar = (id) => client.query(
+    `INSERT INTO app_membership (space_id, user_id, role_key, owner) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+    [espacio.id, id, roleKey, hay.gente === 0],
+  );
   const existing = await client.query(
     `SELECT id, email, auth_subject, active
        FROM app_user
@@ -62,7 +76,16 @@ try {
     [email],
   );
   if (existing.rowCount) {
-    console.log(JSON.stringify({ status: "exists", user: existing.rows[0] }, null, 2));
+    const id = existing.rows[0].id;
+    if (nombrarTitular || hay.gente === 0) await sumar(id);
+    if (nombrarTitular) {
+      await client.query("UPDATE app_user SET active = TRUE WHERE id = $1", [id]);
+      await client.query(
+        "UPDATE app_membership SET owner = TRUE, active = TRUE, role_key = $3, updated_at = now() WHERE space_id = $1 AND user_id = $2",
+        [espacio.id, id, roleKey],
+      );
+    }
+    console.log(JSON.stringify({ status: nombrarTitular ? "titular" : "exists", user: existing.rows[0] }, null, 2));
   } else {
     const created = await client.query(
       `INSERT INTO app_user (auth_subject, email, display_name, role_key, active)
@@ -70,6 +93,8 @@ try {
        RETURNING id, email, auth_subject, role_key, active`,
       [`pending:${randomUUID()}`, email, displayName, roleKey],
     );
+    await sumar(created.rows[0].id);
+    if (nombrarTitular) await client.query("UPDATE app_membership SET owner = TRUE WHERE space_id = $1 AND user_id = $2", [espacio.id, created.rows[0].id]);
     console.log(JSON.stringify({ status: "created", user: created.rows[0] }, null, 2));
   }
 } finally {

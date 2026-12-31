@@ -6,6 +6,8 @@ Este contrato se aplica cuando Riel, Codex, Claude u otro coordinador necesita l
 
 El runtime expone Streamable HTTP sin estado en `/api/mcp` mediante el SDK oficial de MCP para TypeScript.
 
+Con varias organizaciones en la instalación, una persona conecta cada espacio por separado en `/api/mcp/e/<espacio>`; `/api/mcp` a secas es el primero en que estuvo. La credencial de un agente vale sólo para su espacio. Ver [espacios.md](espacios.md).
+
 Herramientas de lectura:
 
 - `list_entities`: descubre entidades autorizadas;

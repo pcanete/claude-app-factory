@@ -34,7 +34,7 @@ export default async function ProcesosPage({ searchParams }: { searchParams: Pro
   const fallo = uno(pedido.error) || null;
   const administra = canManageUsers(user);
 
-  const todas = await familiasDeProcesos({ id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" });
+  const todas = await familiasDeProcesos({ id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" });
   const buscado = consulta.q.toLowerCase();
   const relacion = relacionDeDueno();
   const duenos = agruparPorDueno(todas).flatMap(({ dueno }) => (dueno ? [dueno] : [])).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));

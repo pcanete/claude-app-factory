@@ -17,7 +17,7 @@ import {
 type Persona = ReturnType<typeof persona>;
 
 function persona(user: Awaited<ReturnType<typeof requireUser>>) {
-  return { id: user.id, name: user.displayName, roleKey: user.roleKey, scopes: [...USER_SCOPES], kind: "user" as const };
+  return { id: user.id, name: user.displayName, roleKey: user.roleKey, spaceId: user.spaceId, spaceName: user.spaceName, scopes: [...USER_SCOPES], kind: "user" as const };
 }
 
 /** Ejecuta y vuelve a la misma página diciendo qué pasó. */

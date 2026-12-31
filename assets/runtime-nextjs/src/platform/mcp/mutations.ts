@@ -39,7 +39,7 @@ export async function executeIdempotentMutation(input: {
       client,
       `INSERT INTO app_agent_mutation (agent_id, user_id, idempotency_key, tool_name, entity_key, request_hash)
        VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (principal_id, idempotency_key) DO NOTHING
+       ON CONFLICT (space_id, principal_id, idempotency_key) DO NOTHING
        RETURNING principal_id AS agent_id`,
       [
         esAgente ? input.agent.id : null,
