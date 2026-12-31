@@ -1,4 +1,5 @@
 import { recordAccessForUser } from "@/lib/record-access";
+import { AvisoDePedidos } from "@/components/aviso-de-pedidos";
 import Link from "@/components/enlace";
 import { hasPermission, hasViewAccess, requireUser } from "@/lib/auth";
 import { countRecords } from "@/lib/repository";
@@ -52,6 +53,7 @@ export default async function HomePage() {
           <p className="subtitle">{runtimeSpec.app.description}</p>
         </div>
       </div>
+      <AvisoDePedidos user={user} />
       {localPreviewAuthEnabled() && (
         <div className="notice">
           Sesión local de desarrollo con el rol {rol}. Esta vía queda bloqueada automáticamente en producción.

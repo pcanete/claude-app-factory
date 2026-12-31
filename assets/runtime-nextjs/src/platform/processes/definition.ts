@@ -74,6 +74,36 @@ export type Definicion = {
    * ningún repositorio ni carpeta compartida.
    */
   recursos?: string[];
+  /**
+   * Lo que el proceso le pide al cliente para empezar (2.14). Con esto, quien administra
+   * puede darle un enlace para que haga pedidos sin tener usuario. No se llama `pedido`
+   * porque las definiciones anteriores a la 2.0 traen un `pedido` que significaba otra cosa.
+   */
+  pide?: Pide;
+};
+
+export type TipoDeCampo = "texto" | "texto_largo" | "enlace";
+export const TIPOS_DE_CAMPO: readonly TipoDeCampo[] = ["texto", "texto_largo", "enlace"];
+
+/** Un dato que el cliente completa en su pedido, dicho como se lo pregunta. */
+export type CampoDePedido = {
+  clave: string;
+  pregunta: string;
+  tipo: TipoDeCampo;
+  /** Por defecto, obligatorio. */
+  requerido?: boolean;
+  /** Sólo en un enlace: la dirección tiene que estar dentro de ésta. */
+  empieza_con?: string;
+  /** Sólo en un enlace: la API de WordPress de donde salen las opciones, para elegir con foto. */
+  catalogo?: string;
+};
+
+export type Pide = {
+  /** Lo que lee el cliente arriba de su página: «Pedí el carrusel de un usado». */
+  titulo: string;
+  /** Una o dos frases: qué recibe y cuándo. */
+  intro?: string;
+  campos: CampoDePedido[];
 };
 
 /** Lo que es un recurso publicado: una skill o una carpeta de archivos de entrada. */
@@ -220,6 +250,8 @@ export function validarDefinicion(valor: unknown): { ok: true; definicion: Defin
     }
   }
 
+  if (valor.pide !== undefined) errores.push(...erroresDePide(valor.pide));
+
   if (errores.length) return { ok: false, errores };
   return {
     ok: true,
@@ -231,8 +263,122 @@ export function validarDefinicion(valor: unknown): { ok: true; definicion: Defin
       registro: (valor.registro as CampoDeRegistro[] | undefined) ?? [],
       ...(textoNoVacio(valor.carpeta) ? { carpeta: valor.carpeta } : {}),
       ...(Array.isArray(valor.recursos) && valor.recursos.length ? { recursos: valor.recursos as string[] } : {}),
+      ...(valor.pide !== undefined ? { pide: valor.pide as Pide } : {}),
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------
+// Lo que el proceso le pide al cliente
+// ---------------------------------------------------------------------------------------
+
+const MAXIMO_DE_CAMPOS = 12;
+const LARGO_MAXIMO: Record<TipoDeCampo, number> = { texto: 300, texto_largo: 3000, enlace: 1000 };
+
+function esHttps(valor: unknown): valor is string {
+  if (typeof valor !== "string") return false;
+  try {
+    return new URL(valor).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function erroresDePide(valor: unknown): string[] {
+  if (!esObjeto(valor)) return ["pide tiene que ser un objeto con titulo y campos."];
+  const errores: string[] = [];
+  if (!textoNoVacio(valor.titulo) || valor.titulo.length > 120) errores.push("pide.titulo es lo que lee el cliente arriba de su página: hasta 120 caracteres.");
+  if (valor.intro !== undefined && (!textoNoVacio(valor.intro) || valor.intro.length > 600)) errores.push("pide.intro tiene que ser un texto de hasta 600 caracteres.");
+  if (!Array.isArray(valor.campos) || !valor.campos.length) return [...errores, "pide.campos: al menos un dato para pedirle al cliente."];
+  if (valor.campos.length > MAXIMO_DE_CAMPOS) errores.push(`pide.campos: hasta ${MAXIMO_DE_CAMPOS} datos.`);
+  const vistas = new Set<string>();
+  valor.campos.forEach((campo, indice) => {
+    const donde = `El dato ${indice + 1} que se le pide al cliente`;
+    if (!esObjeto(campo)) return void errores.push(`${donde} no es un objeto.`);
+    if (typeof campo.clave !== "string" || !CLAVE.test(campo.clave)) errores.push(`${donde} necesita una clave en minúsculas, sin espacios.`);
+    else if (vistas.has(campo.clave)) errores.push(`Lo que se le pide al cliente repite la clave «${campo.clave}».`);
+    else vistas.add(campo.clave);
+    if (!textoNoVacio(campo.pregunta) || campo.pregunta.length > 300) errores.push(`${donde} necesita una pregunta de hasta 300 caracteres.`);
+    if (!TIPOS_DE_CAMPO.includes(campo.tipo as TipoDeCampo)) errores.push(`${donde} tiene que tener tipo: ${TIPOS_DE_CAMPO.join(", ")}.`);
+    if (campo.requerido !== undefined && typeof campo.requerido !== "boolean") errores.push(`${donde}: «requerido» es sí o no.`);
+    for (const extra of ["empieza_con", "catalogo"] as const) {
+      if (campo[extra] === undefined) continue;
+      if (campo.tipo !== "enlace") errores.push(`${donde}: «${extra}» es sólo para un enlace.`);
+      else if (!esHttps(campo[extra])) errores.push(`${donde}: «${extra}» tiene que ser una dirección https://…`);
+    }
+  });
+  return errores;
+}
+
+/**
+ * Lo que mandó el cliente, contra lo que pide el proceso. Sólo pasan los campos declarados:
+ * lo demás se descarta. Los errores están dichos para el cliente, no para el equipo.
+ */
+export function respuestasDelPedido(pide: Pide, valores: Record<string, unknown>) {
+  const datos: Record<string, string> = {};
+  const errores: Record<string, string> = {};
+  for (const campo of pide.campos) {
+    const crudo = valores[campo.clave];
+    const valor = typeof crudo === "string" ? crudo.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim() : "";
+    if (!valor) {
+      if (campo.requerido !== false) errores[campo.clave] = campo.catalogo ? "Elegí una opción o pegá el enlace." : "Falta completar esto.";
+      continue;
+    }
+    if (valor.length > LARGO_MAXIMO[campo.tipo]) {
+      errores[campo.clave] = `Es demasiado largo: hasta ${LARGO_MAXIMO[campo.tipo]} caracteres.`;
+      continue;
+    }
+    if (campo.tipo === "enlace") {
+      let url: URL | null = null;
+      try {
+        url = new URL(valor);
+      } catch { /* no es una dirección */ }
+      if (!url || url.protocol !== "https:" || url.username || url.password) {
+        errores[campo.clave] = "Tiene que ser un enlace completo, que empiece con https://";
+        continue;
+      }
+      if (campo.empieza_con) {
+        const base = new URL(campo.empieza_con);
+        if (url.host !== base.host || !url.pathname.startsWith(base.pathname) || url.pathname === base.pathname) {
+          errores[campo.clave] = `Tiene que ser un enlace de ${base.host}${base.pathname}`;
+          continue;
+        }
+      }
+      datos[campo.clave] = url.href;
+      continue;
+    }
+    datos[campo.clave] = valor;
+  }
+  return { datos, errores, valido: Object.keys(errores).length === 0 };
+}
+
+/** «clave | pregunta | tipo | opcional | empieza con | catálogo», una línea por dato. */
+export function camposDePedidoDeTexto(texto: string) {
+  const campos: CampoDePedido[] = [];
+  const errores: string[] = [];
+  for (const [indice, linea] of texto.split(/\r?\n/).entries()) {
+    if (!linea.trim()) continue;
+    const [clave, pregunta, tipo, marca, empiezaCon, catalogo] = linea.split("|").map((parte) => parte.trim());
+    const tipoNormal = (tipo || "texto").toLowerCase().replace(/\s+/g, "_") as TipoDeCampo;
+    if (!clave || !CLAVE.test(clave) || !pregunta || !TIPOS_DE_CAMPO.includes(tipoNormal) || (marca && !/^(opcional|obligatorio)$/i.test(marca))) {
+      errores.push(`Línea ${indice + 1}: «clave | pregunta | tipo | opcional u obligatorio», con tipo ${TIPOS_DE_CAMPO.join(", ")}.`);
+      continue;
+    }
+    campos.push({
+      clave,
+      pregunta,
+      tipo: tipoNormal,
+      ...(marca && /^opcional$/i.test(marca) ? { requerido: false } : {}),
+      ...(empiezaCon ? { empieza_con: empiezaCon } : {}),
+      ...(catalogo ? { catalogo } : {}),
+    });
+  }
+  return { campos, errores };
+}
+
+export function camposDePedidoATexto(campos: readonly CampoDePedido[] | undefined) {
+  return (campos ?? []).map((c) => [c.clave, c.pregunta, c.tipo, c.requerido === false ? "opcional" : "obligatorio", c.empieza_con ?? "", c.catalogo ?? ""]
+    .join(" | ").replace(/(\s\|\s*)+$/, "")).join("\n");
 }
 
 /**
@@ -649,6 +795,15 @@ export function guiaDeProceso(entrada: {
     partes.push("", "Este proceso pide además estos datos, en «datos»:", "", lista(registro.map((c) => `${c.clave}: ${c.descripcion}${c.requerido === false ? " (opcional)" : ""}`)));
   }
   partes.push("", "Si estabas repitiendo algo que ya estaba registrado, decí en «reproduccion» si salió igual y, si no, qué faltó.");
+
+  if (definicion.pide) {
+    partes.push(
+      "",
+      "## 5. Si te lo pidió un cliente",
+      "",
+      "Este proceso recibe pedidos. Miralos con ver_pedidos, tomá el que vas a hacer con tomar_pedido y usá sus datos para empezar. Cuando la iteración esté registrada y con lo producido guardado, presentalo con presentar_pedido, eligiendo qué archivos son para el cliente. El cliente no recibe nada hasta que una persona lo aprueba en el panel.",
+    );
+  }
 
   if (entrada.recientes.length) {
     partes.push("", "## Las últimas veces que se hizo");

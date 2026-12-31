@@ -144,6 +144,11 @@ jobs:
       - name: Routes that authenticate themselves skip the middleware
         working-directory: /tmp/reference-app
         run: node scripts/test-mcp-sin-middleware.mjs
+      # La puerta del cliente es pública: la firma del enlace, lo que se acepta y que nada de
+      # lo que escribe un cliente se vuelva código en la página.
+      - name: Client order links are signed and their page escapes everything
+        working-directory: /tmp/reference-app
+        run: node --experimental-strip-types scripts/test-pedidos.mjs
       # El tablero mide con la bitácora: un error acá hace que se mejore la etapa equivocada.
       - name: Build the generated application
         working-directory: /tmp/reference-app
@@ -227,6 +232,19 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
         run: pnpm db:producido
+      # Un cliente sólo ve lo suyo y sólo lo que una persona entregó. Necesita el bloque de
+      # procesos, que la aplicación de referencia no tiene: va en otra, con su propia base.
+      - name: Generate an application with processes
+        run: |
+          python -c "import json; s = json.load(open('references/example-maintenance.app-spec.json', encoding='utf-8')); s['blocks'] = ['procesos']; json.dump(s, open('/tmp/process.app-spec.json', 'w', encoding='utf-8'))"
+          python scripts/scaffold_app.py --spec /tmp/process.app-spec.json --output /tmp/process-app
+          cd /tmp/process-app && pnpm install --frozen-lockfile --prefer-offline && pnpm typecheck
+      - name: Client orders stay isolated and nothing is delivered without a person (against PostgreSQL)
+        working-directory: /tmp/process-app
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/procesos
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -c 'CREATE DATABASE procesos' && pnpm db:apply && pnpm db:pedidos
       # La prueba que importa de la guarda no es que analice SQL: es que frene un
       # despliegue real contra datos reales, y que no frene cuando no hay nada que
       # perder. Las dos mitades, contra PostgreSQL.

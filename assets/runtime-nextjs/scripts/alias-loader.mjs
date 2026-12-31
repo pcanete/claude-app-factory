@@ -19,6 +19,10 @@ export function resolve(especificador, contexto, siguiente) {
   // `server-only` es una marca que Next resuelve por su cuenta para impedir que un módulo de
   // servidor llegue al navegador. Una prueba corre en el servidor: no hay nada que impedir.
   if (especificador === "server-only") return { url: "data:text/javascript,", shortCircuit: true };
+  // Fuera de Next no hay páginas guardadas que invalidar.
+  if (especificador === "next/cache") {
+    return { url: "data:text/javascript,export const revalidatePath=()=>{},revalidateTag=()=>{},unstable_cache=(f)=>f;", shortCircuit: true };
+  }
   if (!especificador.startsWith("@/")) return siguiente(especificador, contexto);
   const base = resolvePath(raiz, "src", especificador.slice(2));
   for (const candidato of [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`]) {

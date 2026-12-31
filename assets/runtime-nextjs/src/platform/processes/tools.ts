@@ -21,7 +21,7 @@ import {
   subirProducido,
 } from "@/platform/processes/engine";
 import { almacenConfigurado } from "@/platform/storage/almacen";
-import { NOMBRE_DE_RECURSO, TIPOS_DE_RECURSO, TIPOS_DE_REQUISITO, type TipoRecurso, type TipoRequisito } from "@/platform/processes/definition";
+import { NOMBRE_DE_RECURSO, TIPOS_DE_CAMPO, TIPOS_DE_RECURSO, TIPOS_DE_REQUISITO, type Pide, type TipoDeCampo, type TipoRecurso, type TipoRequisito } from "@/platform/processes/definition";
 
 type ResultadoMcp = {
   content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
@@ -63,6 +63,18 @@ const registro = z.array(z.object({
 const carpeta = z.string().max(500).describe("La carpeta de Dropbox donde va cada iteración: «/Clientes/<cliente>/…/piezas/». Con almacén propio es opcional, una referencia.");
 const metodo = z.string().max(20_000).describe("Cómo se hace, en markdown. Sólo si no hay skill.");
 const recursos = z.array(z.string().regex(NOMBRE_DE_RECURSO)).max(30).describe("Los recursos publicados que el proceso trae (skills y carpetas de archivos), por nombre: quien lo repite los instala desde como_se_hace. Se reemplaza la lista entera.");
+const pide = z.object({
+  titulo: z.string().min(3).max(120).describe("Lo que lee el cliente arriba de su página: «Pedí el carrusel de un usado»."),
+  intro: z.string().max(600).optional().describe("Una o dos frases: qué recibe y en cuánto tiempo."),
+  campos: z.array(z.object({
+    clave: z.string().regex(/^[a-z][a-z0-9_]{0,47}$/),
+    pregunta: z.string().min(2).max(300).describe("Como se la harías al cliente."),
+    tipo: z.enum(TIPOS_DE_CAMPO as unknown as [TipoDeCampo, ...TipoDeCampo[]]),
+    requerido: z.boolean().optional().describe("Por defecto, sí."),
+    empieza_con: z.string().url().max(500).optional().describe("Sólo en un enlace: la dirección tiene que estar dentro de ésta."),
+    catalogo: z.string().url().max(500).optional().describe("Sólo en un enlace: la API de WordPress con las opciones (https://…/wp-json/wp/v2/<tipo>), para que el cliente elija con foto."),
+  })).min(1).max(12),
+}).describe("Lo que el proceso le pide al cliente. Con esto, quien administra puede crear en el panel un enlace para que haga pedidos sin usuario. Se reemplaza entero.");
 
 function acotado(valor: unknown, limite: number, etiqueta: string) {
   if (JSON.stringify(valor ?? null).length > limite) throw new Error(`${etiqueta} supera ${Math.round(limite / 1024)} KB.`);
@@ -176,9 +188,10 @@ export function registrarHerramientasDeProcesos(server: McpServer, agent: AgentP
         carpeta: carpeta.optional(),
         metodo: metodo.optional(),
         recursos: recursos.optional(),
+        ...(almacen ? { pide: pide.nullable().optional().describe("Lo que le pide al cliente; null lo saca y el proceso deja de recibir pedidos.") } : {}),
       }),
     }, async ({ proceso, ...cambios }) => rastreo("editar_proceso", { proceso, cambios: Object.keys(cambios) }, async () => ({
-      value: await mejorarProceso(agent, proceso, conDueno(cambios)),
+      value: await mejorarProceso(agent, proceso, { ...conDueno(cambios), pide: cambios.pide as Pide | null | undefined }),
       resultCount: 1,
     })));
   }

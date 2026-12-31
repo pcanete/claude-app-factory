@@ -44,7 +44,8 @@ import {
 import { withTransaction } from "@/lib/db";
 import { generatedCapabilities } from "@/generated/permissions";
 import { motivoParaNoEscribirAMano } from "@/platform/processes/engine";
-import { registrarHerramientasDeProcesos } from "@/platform/processes/tools";
+import { registrarHerramientasDePedidos } from "@/platform/pedidos/tools";
+import { registrarHerramientasDeProcesos, type Rastreo } from "@/platform/processes/tools";
 import { borrarDelAlmacen, soltarDelRegistro } from "@/platform/storage/archivos";
 
 const entityKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
@@ -784,8 +785,9 @@ export function createFactoryMcpServer(agent: AgentPrincipal, instructions?: str
   );
 
   // Las herramientas del motor de procesos, sólo si la AppSpec tiene sus entidades.
-  registrarHerramientasDeProcesos(server, agent, (herramienta, entrada, ejecutar) =>
-    traced(agent, herramienta, entrada, ejecutar));
+  const rastreo: Rastreo = (herramienta, entrada, ejecutar) => traced(agent, herramienta, entrada, ejecutar);
+  registrarHerramientasDeProcesos(server, agent, rastreo);
+  registrarHerramientasDePedidos(server, agent, rastreo);
 
   return server;
 }

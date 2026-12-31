@@ -822,3 +822,11 @@ tbody tr:hover { background: #1a1d25; }
   flex: 1 1 18rem;
   overflow-wrap: anywhere;
 }
+
+/* Pedidos de clientes (2.14.0) */
+.order-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.order-file { display: grid; gap: 8px; align-content: start; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.order-file img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.order-text { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; }
+.order-link { overflow-wrap: anywhere; }
+.order-action { margin-top: 16px; }

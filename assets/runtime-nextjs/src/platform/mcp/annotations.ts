@@ -63,6 +63,12 @@ export const MARCAS = {
   descargar_producido: LEE,
   borrar_producido: BORRA,
 
+  // Pedidos de clientes: tomar uno lo pone en preparación; presentar reemplaza lo presentado
+  // antes. Ninguna le manda nada al cliente: eso lo hace una persona en el panel.
+  ver_pedidos: LEE,
+  tomar_pedido: AGREGA,
+  presentar_pedido: REEMPLAZA,
+
   // Recursos, sólo para quien administra: publicar agrega una versión pendiente; confirmar la
   // da por publicada y repetirla no cambia nada más.
   publicar_recurso: AGREGA,

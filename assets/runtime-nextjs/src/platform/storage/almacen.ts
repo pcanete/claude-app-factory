@@ -49,6 +49,12 @@ export function claveDeTickets() {
   return createHmac("sha256", config.credenciales.secretAccessKey).update("tickets-de-subida").digest("hex");
 }
 
+/** La clave con que se firman los enlaces de pedido (`platform/pedidos/enlace.ts`), distinta de la de los tickets. */
+export function claveDeEnlaces() {
+  const config = exigir();
+  return createHmac("sha256", config.credenciales.secretAccessKey).update("enlaces-de-pedido").digest("hex");
+}
+
 /** Hasta 5 GB: el máximo de una subida de una sola vez en S3 y en R2. */
 export const MAXIMO_POR_ARCHIVO = 5 * 1024 * 1024 * 1024;
 
