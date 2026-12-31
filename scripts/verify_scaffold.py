@@ -118,6 +118,10 @@ EXPECTED_FILES = {
     "scripts/smoke-crud.mjs",
     "scripts/vercel-build.mjs",
     "src/proxy.ts",
+    "database/platform/240_pedidos.sql",
+    "src/app/pedido/[token]/[[...resto]]/route.ts",
+    "src/platform/pedidos/cliente.ts",
+    "src/platform/pedidos/motor.ts",
 }
 
 

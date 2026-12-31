@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { USER_SCOPES } from "@/platform/mcp/store";
-import { registroDeTexto, requisitosDeTexto, type Ficha } from "@/platform/processes/definition";
+import { camposDePedidoDeTexto, registroDeTexto, requisitosDeTexto, type Ficha } from "@/platform/processes/definition";
 import {
   adjuntarAIteracion,
   borrarIteracion,
@@ -72,7 +72,14 @@ export async function guardarProcesoAction(formData: FormData) {
   const requisitos = requisitosDeTexto(String(formData.get("requisitos") ?? ""));
   const registro = registroDeTexto(String(formData.get("registro") ?? ""));
   const formulario = familia ? `/procesos/${encodeURIComponent(familia)}/editar` : "/procesos/nuevo";
-  const errores = [...requisitos.errores.map((e) => `Requisitos, ${e}`), ...registro.errores.map((e) => `Registro, ${e}`)];
+  const campos = camposDePedidoDeTexto(String(formData.get("pide_campos") ?? ""));
+  const pideTitulo = texto(formData, "pide_titulo");
+  const pideIntro = texto(formData, "pide_intro");
+  const errores = [
+    ...requisitos.errores.map((e) => `Requisitos, ${e}`),
+    ...registro.errores.map((e) => `Registro, ${e}`),
+    ...campos.errores.map((e) => `Qué le pide al cliente, ${e}`),
+  ];
   if (errores.length) volver(formulario, { error: errores.join(" ") });
 
   const datos = {
@@ -84,6 +91,9 @@ export async function guardarProcesoAction(formData: FormData) {
     registro: registro.registro,
     carpeta: texto(formData, "carpeta"),
     // Uno por línea. Sin esto, guardar desde el panel borraría los recursos del proceso.
+    // Sin almacén el formulario no lo muestra: queda como está.
+    pide: !formData.has("pide_campos") ? undefined
+      : pideTitulo || pideIntro || campos.campos.length ? { titulo: pideTitulo ?? "", ...(pideIntro ? { intro: pideIntro } : {}), campos: campos.campos } : null,
     recursos: String(formData.get("recursos") ?? "").split(/\r?\n/).map((linea) => linea.trim()).filter(Boolean),
   };
   let destino = formulario;

@@ -33,10 +33,10 @@ const patrones = lista ? new Function(`return ${lista[1]}`)() : [];
 const regex = getMiddlewareMatchers(patrones, {}).map((m) => new RegExp(m.regexp));
 const pasa = (ruta) => regex.some((r) => r.test(ruta));
 
-for (const ruta of ["/api/mcp", "/api/producido/subidas", "/api/health"]) {
+for (const ruta of ["/api/mcp", "/api/producido/subidas", "/api/health", "/pedido/abc", "/pedido/abc/1", "/pedido/abc/1/archivo/x"]) {
   comprobar(`${ruta} no pasa por el middleware`, !pasa(ruta));
 }
-for (const ruta of ["/", "/agents", "/records/cliente", "/procesos/algo", "/api/otra-ruta", "/producido/abc"]) {
+for (const ruta of ["/", "/agents", "/records/cliente", "/procesos/algo", "/api/otra-ruta", "/producido/abc", "/pedidos", "/pedidos/abc"]) {
   comprobar(`${ruta} sigue pasando por el middleware`, pasa(ruta));
 }
 comprobar("la función corta antes de Clerk para esas rutas",

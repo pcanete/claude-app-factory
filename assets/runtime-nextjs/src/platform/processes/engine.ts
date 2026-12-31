@@ -49,6 +49,7 @@ import {
   vistaPreviaActual,
   type ArchivoGuardado,
 } from "@/platform/storage/archivos";
+import { soltarPedidosDelProceso } from "@/platform/pedidos/store";
 import { separarRepetidos } from "@/platform/storage/repetidos";
 import { firmarTicket, verificarTicket } from "@/platform/storage/ticket";
 import { applicationUrl } from "@/platform/auth/config";
@@ -76,6 +77,7 @@ import {
   type Definicion,
   type Dueno,
   type Ficha,
+  type Pide,
   type RecursoParaInstalar,
   type TipoRecurso,
   type Receta,
@@ -159,7 +161,7 @@ function rolesQueAdministran() {
     .map(([rol]) => rol);
 }
 
-type Identidad = {
+export type Identidad = {
   persona: string;
   administra: boolean;
   access: RecordAccessContext | undefined;
@@ -169,7 +171,7 @@ type Identidad = {
  * Quién opera. Una credencial de agente registra a nombre de la persona que responde por
  * ella; una sin responsable no registra, porque cada iteración tiene que tener a alguien.
  */
-function identidad(agent: AgentPrincipal): Identidad {
+export function identidad(agent: AgentPrincipal): Identidad {
   const persona = agent.kind === "user" ? agent.id : agent.ownerUserId;
   if (!persona) {
     throw new Error("Esta credencial no tiene una persona que responda por ella. Pedile a quien administra que le asigne una.");
@@ -183,13 +185,13 @@ function identidad(agent: AgentPrincipal): Identidad {
   };
 }
 
-function exigirAlcance(agent: AgentPrincipal, alcance: "records:read" | "records:write") {
+export function exigirAlcance(agent: AgentPrincipal, alcance: "records:read" | "records:write") {
   if (!agent.scopes.includes(alcance)) {
     throw new Error(alcance === "records:write" ? "La credencial es de sólo lectura." : "La credencial no tiene alcance para leer registros.");
   }
 }
 
-function exigirQueAdministre(quien: Identidad) {
+export function exigirQueAdministre(quien: Identidad) {
   if (!quien.administra) throw new Error("Esto lo hace quien administra.");
 }
 
@@ -199,7 +201,7 @@ function esObjeto(valor: unknown): valor is Record<string, unknown> {
 
 type Escritura = { agent: AgentPrincipal; agentEventId?: string; quien: Identidad; client: PoolClient };
 
-function autoria(escritura: Escritura) {
+export function autoria(escritura: Pick<Escritura, "agent"> & Partial<Escritura>) {
   return escritura.agent.kind === "user"
     ? { actorId: escritura.agent.id }
     : { agentId: escritura.agent.id, agentEventId: escritura.agentEventId || undefined };
@@ -357,7 +359,7 @@ async function imagenesDe(iteracion: string): Promise<Imagen[]> {
     .map((adjunto) => ({ id: adjunto.id, nombre: adjunto.original_name, tipo: adjunto.content_type }));
 }
 
-async function nombresDePersonas(ids: unknown[]) {
+export async function nombresDePersonas(ids: unknown[]) {
   const validos = [...new Set(ids.filter((v): v is string => typeof v === "string" && v.length > 0))];
   if (!validos.length) return new Map<string, string>();
   const filas = await sql<{ id: string; display_name: string | null; email: string | null }>(
@@ -1109,7 +1111,7 @@ export async function borrarIteracion(agent: AgentPrincipal, iteracion: string) 
 // Lectura
 // ---------------------------------------------------------------------------------------
 
-async function cargarFamilia(agent: AgentPrincipal, proceso: string) {
+export async function cargarFamilia(agent: AgentPrincipal, proceso: string) {
   exigirAlcance(agent, "records:read");
   const quien = identidad(agent);
   const familia = await familiaPedida(proceso, quien);
@@ -1152,6 +1154,7 @@ export async function iteracionesDeProceso(agent: AgentPrincipal, proceso: strin
     recursos: await recursosPublicados(definicion.recursos ?? []),
     // Los nombres tal como los declara el proceso, publicados o no: es lo que edita el formulario.
     recursosDeclarados: definicion.recursos ?? [],
+    pide: definicion.pide ?? null,
     // Quién ya lo hizo: a quién preguntarle. Sobre todas las iteraciones, no sobre la página.
     saben: await quienesSabenDe(procesos, quien),
     iteraciones,
@@ -1288,6 +1291,8 @@ export type DatosDeProceso = {
   registro: Definicion["registro"];
   carpeta?: string;
   recursos?: string[];
+  /** Lo que le pide al cliente. Sin mandarlo queda como está; null lo saca. */
+  pide?: Pide | null;
 };
 
 function definicionDesdeDatos(familia: string, datos: DatosDeProceso, anterior: Record<string, unknown> = {}) {
@@ -1301,6 +1306,7 @@ function definicionDesdeDatos(familia: string, datos: DatosDeProceso, anterior: 
     registro: datos.registro ?? [],
     ...(datos.carpeta?.trim() ? { carpeta: datos.carpeta.trim() } : {}),
     ...(datos.recursos?.length ? { recursos: datos.recursos } : {}),
+    ...(datos.pide ? { pide: datos.pide } : {}),
   };
   const validacion = validarDefinicion(definicion);
   if (!validacion.ok) throw new Error(validacion.errores.join(" "));
@@ -1367,6 +1373,7 @@ export async function mejorarProceso(agent: AgentPrincipal, proceso: string, cam
     registro: cambios.registro ?? definicion.registro,
     carpeta: cambios.carpeta ?? definicion.carpeta,
     recursos: cambios.recursos ?? definicion.recursos,
+    pide: cambios.pide,
   });
 }
 
@@ -1398,7 +1405,11 @@ export async function editarProceso(agent: AgentPrincipal, familia: string, dato
   exigirQueAdministre(quien);
   const actual = vigente(await procesosDeLaFamilia(familia, quien));
   if (!actual) throw new Error("Ese proceso no existe.");
-  const definicion = definicionDesdeDatos(familia, datos, esObjeto(actual.definicion) ? actual.definicion : {});
+  const definicion = definicionDesdeDatos(
+    familia,
+    { ...datos, pide: datos.pide === undefined ? definicionDe(actual).pide : datos.pide },
+    esObjeto(actual.definicion) ? actual.definicion : {},
+  );
   const dueno = await duenoAEscribir(datos.dueno, actual, quien);
   await withTransaction((client) => actualizarProceso({ agent, quien, client }, actual, {
     nombre: datos.nombre.trim() || nombreDeFamilia(actual.nombre),
@@ -1461,6 +1472,7 @@ export async function borrarProceso(agent: AgentPrincipal, familia: string) {
         await recordAuditEvent(client, { ...autoria(escritura), entityKey: "iteracion", recordId: idIteracion, action: "delete", changes: { before: it, attachments: adjuntos, stored: guardados, source: "panel:procesos" } });
       }
       const idProceso = String(proceso.id);
+      await soltarPedidosDelProceso(client, idProceso);
       await deleteRecord("proceso", idProceso, client, quien.access);
       await recordAuditEvent(client, { ...autoria(escritura), entityKey: "proceso", recordId: idProceso, action: "delete", changes: { before: proceso, source: "panel:procesos" } });
     }

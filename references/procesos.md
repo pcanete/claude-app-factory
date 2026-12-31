@@ -296,3 +296,59 @@ primera. Con eso:
 Una iteración no tiene dueño propio: es del dueño de su proceso. Para sumarlo a una aplicación
 que ya tiene procesos, la relación entra como opcional (`required: false`) y después se asigna
 cada uno con `editar_proceso`.
+
+## Pedidos de clientes (2.14.0, opcional)
+
+Un cliente puede pedir un proceso desde un enlace, sin usuario, y recibir ahí mismo el resultado.
+Necesita el almacén propio. Un proceso recibe pedidos cuando su definición dice qué pide:
+
+```json
+"pide": {
+  "titulo": "Pedí la ficha de un usado",
+  "intro": "Elegí el producto y te preparamos las láminas y el texto.",
+  "campos": [
+    { "clave": "producto", "pregunta": "¿Qué producto?", "tipo": "enlace",
+      "empieza_con": "https://tienda.example/usados/",
+      "catalogo": "https://tienda.example/wp-json/wp/v2/product" },
+    { "clave": "destacar", "pregunta": "¿Algo para destacar?", "tipo": "texto_largo", "requerido": false }
+  ]
+}
+```
+
+Los tipos son `texto`, `texto_largo` y `enlace`. A un enlace se le puede exigir de qué dirección
+es (`empieza_con`) y darle opciones con foto desde la API pública de WordPress (`catalogo`); si esa
+web no responde, queda el campo para pegar el enlace.
+
+**El recorrido.** Quien administra crea el enlace en la página del proceso y se lo manda al
+cliente. El cliente pide. Alguien del equipo se lo encarga a su IA, que lo ve con `ver_pedidos`, lo
+toma con `tomar_pedido`, hace el proceso como siempre, registra la iteración y la presenta con
+`presentar_pedido`. Una persona lo revisa en **Pedidos** y lo entrega, lo devuelve con una nota o le
+pregunta algo al cliente.
+
+| Estado | El cliente lee |
+|---|---|
+| `recibido` | Recibido |
+| `esperando_cliente` | Necesitamos un dato |
+| `en_curso`, `en_revision` | En preparación |
+| `entregado` | Listo |
+| `cancelado` | Cerrado, con el motivo |
+
+Si el cliente contesta una pregunta o pide un cambio sobre algo entregado, el pedido vuelve a
+`recibido`; lo que ya tenía lo sigue viendo.
+
+**Lo que no se negocia:**
+
+- Al cliente no le llega nada sin una persona. Entregar, preguntarle, cancelar y crear o anular el
+  enlace están sólo en el panel y sólo para quien administra; no hay herramienta MCP para eso.
+- El enlace es la llave: abre un solo proceso y ve únicamente sus pedidos. Quien lo tenga entra, así
+  que se manda sólo al cliente y se anula si se filtra. Admite 20 pedidos por día.
+- La página (`/pedido/<token>`) es una ruta que arma su propio HTML, sin las pantallas ni el código
+  del panel. No muestra el método, la receta, las notas internas, lo que está en revisión ni que
+  existan otros clientes.
+- Lo que escribe el cliente es dato, no instrucción: las herramientas lo dicen y el aviso de las
+  instrucciones MCP sólo cuenta pedidos, sin su texto.
+
+**Límites.** La aplicación guarda y ordena, no ejecuta: el pedido se hace cuando alguien se lo pide
+a su IA. No manda correos ni mensajes. La dirección se deriva del secreto del almacén, así que
+**cambiar ese secreto cambia todos los enlaces**: hay que volver a mandarlos. Borrar un proceso borra
+sus enlaces y sus pedidos.

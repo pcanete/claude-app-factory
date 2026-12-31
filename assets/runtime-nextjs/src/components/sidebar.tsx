@@ -7,6 +7,7 @@ import { localPreviewAuthEnabled } from "@/lib/runtime-access";
 import { getEntity, runtimeSpec } from "@/lib/spec";
 import { agruparVistas } from "@/lib/view-groups";
 import { Icono } from "@/components/icono";
+import { pedidosDisponibles } from "@/platform/pedidos/motor";
 import { motorDisponible } from "@/platform/processes/engine";
 
 /** Las entidades del motor de procesos: se ven desde la página de cada proceso, no desde el menú. */
@@ -46,6 +47,7 @@ export async function Sidebar() {
   // Procesos e iteraciones se ven desde la página de cada proceso: en el menú, una entrada.
   const miTrabajo: Enlace[] = [
     ...(motor && user && hasPermission(user, "proceso", "list") ? [{ key: "familias", label: "Procesos", href: "/procesos", icon: "layers" }] : []),
+    ...(pedidosDisponibles() && user && hasPermission(user, "proceso", "list") ? [{ key: "pedidos", label: "Pedidos", href: "/pedidos", icon: "inbox" }] : []),
   ];
   // Una entrada por entidad, no por vista: la tabla, la agenda y el tablero de los mismos
   // compromisos son una sola cosa vista de tres maneras, y adentro se eligen por pestaña.

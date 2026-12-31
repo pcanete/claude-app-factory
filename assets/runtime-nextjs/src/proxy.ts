@@ -6,8 +6,8 @@ const withClerk = clerkMiddleware();
 
 /**
  * Rutas que se autentican solas y no pasan por Clerk (2.6.1): el MCP (credencial de agente
- * u OAuth, verificado en la ruta con `platform/mcp/oauth.ts`), el ticket de subida y la
- * salud. En /api/mcp el middleware dejaba la invocación abierta hasta el tope de 300 s
+ * u OAuth, verificado en la ruta con `platform/mcp/oauth.ts`), el ticket de subida, la
+ * salud y la puerta del cliente (`/pedido/<token>`, 2.14.0; ojo: `/pedidos` es del panel). En /api/mcp el middleware dejaba la invocación abierta hasta el tope de 300 s
  * aunque la respuesta ya hubiera salido: un tercio de las llamadas, y casi todo el consumo
  * de funciones del plan.
  *
@@ -17,7 +17,7 @@ const withClerk = clerkMiddleware();
 const RUTAS_SIN_MIDDLEWARE = ["/api/mcp", "/api/producido/subidas", "/api/health"];
 
 function seAutenticaSola(pathname: string) {
-  return RUTAS_SIN_MIDDLEWARE.some((ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`));
+  return pathname.startsWith("/pedido/") || RUTAS_SIN_MIDDLEWARE.some((ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`));
 }
 
 export default function proxy(request: NextRequest, event: NextFetchEvent) {
@@ -32,7 +32,7 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   matcher: [
-    "/((?!_next|api/mcp|api/producido/subidas|api/health|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/((?!_next|api/mcp|api/producido/subidas|api/health|pedido/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
     "/(api/(?!mcp|producido/subidas|health)|trpc)(.*)",
   ],
 };

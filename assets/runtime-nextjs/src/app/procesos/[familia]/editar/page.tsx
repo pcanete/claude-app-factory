@@ -28,7 +28,7 @@ export default async function EditarProcesoPage({
   }
   // Sin ficha todavía, se arranca del resumen que ya muestra la tarjeta.
   const ficha = datos.ficha ?? { resumen: datos.resumen };
-  const proceso = { ficha, metodo: datos.metodo ?? undefined, requisitos: datos.requisitos, registro: datos.registro, carpeta: datos.carpeta ?? undefined, recursos: datos.recursosDeclarados };
+  const proceso = { ficha, metodo: datos.metodo ?? undefined, requisitos: datos.requisitos, registro: datos.registro, carpeta: datos.carpeta ?? undefined, recursos: datos.recursosDeclarados, pide: datos.pide ?? undefined };
   const dueno = await opcionesDeDueno(recordAccessForUser(user));
   return (
     <>

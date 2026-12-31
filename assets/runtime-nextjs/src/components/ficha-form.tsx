@@ -1,5 +1,5 @@
 import Link from "@/components/enlace";
-import { registroATexto, requisitosATexto, type Definicion } from "@/platform/processes/definition";
+import { camposDePedidoATexto, registroATexto, requisitosATexto, type Definicion } from "@/platform/processes/definition";
 import { guardarProcesoAction } from "@/app/procesos/actions";
 import { almacenConfigurado } from "@/platform/storage/almacen";
 
@@ -69,6 +69,24 @@ export function FichaForm({ familia, nombre, proceso, cancelarHref, dueno }: {
             <textarea className="control mono" defaultValue={(proceso?.recursos ?? []).join("\n")} name="recursos" placeholder={"carrusel-p3-negocios\ncarousel-builder\nmarca-p3-carrusel"} rows={3} />
             <span className="field-help">Uno por línea: skills y carpetas publicadas con publicar_recurso. Quien repite el proceso los instala desde la aplicación, sin acceso al repositorio ni a carpetas compartidas.</span>
           </label>
+        )}
+        {almacen && (
+          <>
+            <label className="field full">
+              <span className="field-label">Página del cliente: título</span>
+              <input className="control" defaultValue={proceso?.pide?.titulo ?? ""} maxLength={120} name="pide_titulo" placeholder="Pedí el carrusel de un usado" />
+              <span className="field-help">Sólo si un cliente va a pedir este proceso desde un enlace. Sin esto, no recibe pedidos.</span>
+            </label>
+            <label className="field full">
+              <span className="field-label">Página del cliente: presentación</span>
+              <textarea className="control" defaultValue={proceso?.pide?.intro ?? ""} maxLength={600} name="pide_intro" rows={2} />
+            </label>
+            <label className="field full">
+              <span className="field-label">Qué le pide al cliente</span>
+              <textarea className="control mono" defaultValue={camposDePedidoATexto(proceso?.pide?.campos)} name="pide_campos" placeholder={"maquina | ¿De qué máquina? | enlace | obligatorio | https://ejemplo.com/usados/\ncomentario | ¿Algo que quieras destacar? | texto_largo | opcional"} rows={4} />
+              <span className="field-help">Una línea por dato: clave | pregunta | tipo | obligatorio u opcional. Tipos: texto, texto_largo, enlace. A un enlace se le puede agregar | de qué dirección tiene que ser | la API de WordPress con las opciones, para elegir con foto.</span>
+            </label>
+          </>
         )}
         <label className="field full">
           <span className="field-label">{almacen ? "Carpeta de referencia" : "Carpeta de Dropbox *"}</span>
