@@ -52,7 +52,11 @@ export async function instruccionesPara(principal: AgentPrincipal) {
   } catch (error) {
     console.error("No se pudieron contar los pedidos", error);
   }
-  const rolEtiqueta = runtimeSpec.roles.find((rol) => rol.key === principal.roleKey)?.label ?? principal.roleKey;
+  const etiqueta = (clave: string) => runtimeSpec.roles.find((rol) => rol.key === clave)?.label ?? clave;
+  const responsable = principal.kind === "agent" ? principal.ownerRoleKey : null;
+  const rolEtiqueta = responsable && responsable !== principal.roleKey
+    ? `${etiqueta(principal.roleKey)}, limitado a lo que también puede quien responde por vos (${etiqueta(responsable)})`
+    : etiqueta(principal.roleKey);
   return componerInstrucciones(
     {
       aplicacion: runtimeSpec.app.name,

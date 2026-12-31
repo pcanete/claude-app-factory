@@ -153,6 +153,11 @@ jobs:
       - name: Client order links are signed and their page escapes everything
         working-directory: /tmp/reference-app
         run: node --experimental-strip-types --import ./scripts/alias-register.mjs scripts/test-pedidos.mjs
+      # Un agente con un rol más alto que el de su persona sería una puerta para que cualquiera
+      # haga lo que no puede. Se prueba cada par de roles contra la matriz real.
+      - name: An agent never exceeds the person behind it
+        working-directory: /tmp/reference-app
+        run: node --experimental-strip-types --import ./scripts/alias-register.mjs scripts/test-agente-y-persona.mjs
       # El tablero mide con la bitácora: un error acá hace que se mejore la etapa equivocada.
       - name: Build the generated application
         working-directory: /tmp/reference-app

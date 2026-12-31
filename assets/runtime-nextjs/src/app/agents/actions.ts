@@ -17,6 +17,7 @@ import { recordAuditEvent } from "@/lib/audit";
 import { requireUserManagementAccess } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { runtimeSpec } from "@/lib/spec";
+import { listarEspacios } from "@/platform/spaces/store";
 
 export type AgentCreateState = {
   status: "idle" | "success" | "error";
@@ -56,6 +57,12 @@ function refreshAgents() {
   revalidatePath("/audit");
 }
 
+/** El primer espacio conserva los nombres que ya están instalados; los demás llevan el suyo. */
+async function espacioEnElNombre(actor: { spaceId: string; spaceSlug: string }) {
+  const [primero] = await listarEspacios();
+  return primero?.id === actor.spaceId ? undefined : actor.spaceSlug;
+}
+
 export async function createAgentAction(
   _previous: AgentCreateState,
   formData: FormData,
@@ -75,6 +82,7 @@ export async function createAgentAction(
     return { status: "error", message: "Elegí un vencimiento válido." };
   }
 
+  const espacio = await espacioEnElNombre(actor);
   const { token, tokenHash, expiresAt } = emitirCredencial(expiresDays);
   try {
     await withTransaction(async (client) => {
@@ -106,6 +114,8 @@ export async function createAgentAction(
     message: "La conexión fue creada. Copiá la credencial ahora: no volverá a mostrarse.",
     token,
     agentName: name,
+    connectionName: connectionSlug(name, espacio),
+    envVar: connectionEnvVar(name, espacio),
   };
 }
 
@@ -157,7 +167,7 @@ export async function regenerateAgentTokenAction(
       ? "Clave nueva. La anterior ya no funciona: reemplazala donde la tengas guardada. Copiala ahora, no volverá a mostrarse."
       : "Clave nueva, pero la conexión sigue revocada: reactivala para que funcione. Copiala ahora, no volverá a mostrarse.",
     token: credencial.token,
-    envVar: connectionEnvVar(agente.name),
+    envVar: connectionEnvVar(agente.name, await espacioEnElNombre(actor)),
     expiresAt: credencial.expiresAt,
   };
 }

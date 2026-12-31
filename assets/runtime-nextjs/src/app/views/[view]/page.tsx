@@ -21,11 +21,17 @@ import {
   listRecords,
   relationshipOptions,
 } from "@/lib/repository";
-import { getEntity, getView, type DashboardWidgetSpec, type EntitySpec, type ViewSpec, runtimeSpec } from "@/lib/spec";
+import { entityForSpace, getEntity, getView, type DashboardWidgetSpec, type EntitySpec, type ViewSpec, runtimeSpec } from "@/lib/spec";
 import { firstParam, parseListQuery, type RawSearchParams } from "@/lib/view-query";
 import { agruparVistas, grupoDeVista } from "@/lib/view-groups";
 
 export const dynamic = "force-dynamic";
+
+/** La entidad de la vista, sin lo que es propio de otro espacio. */
+function entidadDeAca(clave: string | undefined, espacio: string) {
+  const entity = getEntity(clave ?? "");
+  return entity ? entityForSpace(entity, espacio) : null;
+}
 
 function visibleFields(entity: EntitySpec, view: ViewSpec, maximum = 6) {
   const requested = view.fields?.length ? view.fields : entity.fields.map((field) => field.key);
@@ -33,8 +39,8 @@ function visibleFields(entity: EntitySpec, view: ViewSpec, maximum = 6) {
   return keys.map((key) => entity.fields.find((field) => field.key === key)).filter((field) => field !== undefined);
 }
 
-async function TableView({ view, query, canRead, canUpdate, user, access }: { view: ViewSpec; query: RawSearchParams; canRead: boolean; canUpdate: boolean; user: RuntimeUser; access: RecordAccessContext }) {
-  const entity = getEntity(view.entity ?? "");
+async function TableView({ view, espacio, query, canRead, canUpdate, user, access }: { view: ViewSpec; espacio: string; query: RawSearchParams; canRead: boolean; canUpdate: boolean; user: RuntimeUser; access: RecordAccessContext }) {
+  const entity = entidadDeAca(view.entity, espacio);
   if (!entity) notFound();
   const fields = visibleFields(entity, view);
   const parsed = parseListQuery(entity, query, view);
@@ -70,8 +76,8 @@ const LIMITE_DE_LISTA = 500;
  * de la vista cambiándose en la fila. Respeta la búsqueda, los filtros y el orden de la
  * tabla; no pagina, porque partir un grupo entre páginas lo vuelve ilegible.
  */
-async function GroupedListView({ view, query, canRead, canUpdate, user, access }: { view: ViewSpec; query: RawSearchParams; canRead: boolean; canUpdate: boolean; user: RuntimeUser; access: RecordAccessContext }) {
-  const entity = getEntity(view.entity ?? "");
+async function GroupedListView({ view, espacio, query, canRead, canUpdate, user, access }: { view: ViewSpec; espacio: string; query: RawSearchParams; canRead: boolean; canUpdate: boolean; user: RuntimeUser; access: RecordAccessContext }) {
+  const entity = entidadDeAca(view.entity, espacio);
   if (!entity) notFound();
   const groupField = entity.fields.find((field) => field.key === view.group_by && field.type === "enum");
   if (!groupField) notFound();
@@ -120,8 +126,8 @@ async function GroupedListView({ view, query, canRead, canUpdate, user, access }
   );
 }
 
-async function KanbanView({ view, canRead, canUpdate, access }: { view: ViewSpec; canRead: boolean; canUpdate: boolean; access: RecordAccessContext }) {
-  const entity = getEntity(view.entity ?? "");
+async function KanbanView({ view, espacio, canRead, canUpdate, access }: { view: ViewSpec; espacio: string; canRead: boolean; canUpdate: boolean; access: RecordAccessContext }) {
+  const entity = entidadDeAca(view.entity, espacio);
   if (!entity) notFound();
   const groupField = entity.fields.find((field) => field.key === view.group_by && field.type === "enum");
   if (!groupField) notFound();
@@ -199,8 +205,8 @@ function monthKey(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-async function CalendarView({ view, month, canRead, canUpdate, access }: { view: ViewSpec; month?: string; canRead: boolean; canUpdate: boolean; access: RecordAccessContext }) {
-  const entity = getEntity(view.entity ?? "");
+async function CalendarView({ view, espacio, month, canRead, canUpdate, access }: { view: ViewSpec; espacio: string; month?: string; canRead: boolean; canUpdate: boolean; access: RecordAccessContext }) {
+  const entity = entidadDeAca(view.entity, espacio);
   const dateFieldKey = view.date_field;
   if (!entity || !dateFieldKey) notFound();
   const timezone = runtimeSpec.app.timezone ?? "UTC";
@@ -250,7 +256,7 @@ type WidgetResult =
   | { widget: DashboardWidgetSpec; kind: "breakdown"; rows: Array<{ key: string | boolean | null; count: string }> }
   | { widget: DashboardWidgetSpec; kind: "recent"; records: Array<Record<string, unknown>> };
 
-async function resolveWidget(widget: DashboardWidgetSpec, access: RecordAccessContext): Promise<WidgetResult> {
+async function resolveWidget(widget: DashboardWidgetSpec, access: RecordAccessContext, espacio: string): Promise<WidgetResult> {
   // Los números del tablero también se recortan: una métrica que cuenta lo que la
   // persona no puede abrir revela exactamente lo que el alcance intenta reservar.
   if (widget.type === "metric") {
@@ -259,17 +265,17 @@ async function resolveWidget(widget: DashboardWidgetSpec, access: RecordAccessCo
   if (widget.type === "breakdown") {
     return { widget, kind: "breakdown", rows: await breakdownRecords(widget.entity, widget.group_by ?? "", access) };
   }
-  const recentEntity = getEntity(widget.entity);
+  const recentEntity = entidadDeAca(widget.entity, espacio);
   const recent = await listRecords(widget.entity, { limit: widget.limit ?? 5, access });
   return { widget, kind: "recent", records: recentEntity ? await conNombresDePersonas(recentEntity, recent) : recent };
 }
 
-async function DashboardView({ view, userRole, access }: { view: ViewSpec; userRole: string; access: RecordAccessContext }) {
-  const results = await Promise.all((view.widgets ?? []).map((widget) => resolveWidget(widget, access)));
+async function DashboardView({ view, espacio, userRole, access }: { view: ViewSpec; espacio: string; userRole: string; access: RecordAccessContext }) {
+  const results = await Promise.all((view.widgets ?? []).map((widget) => resolveWidget(widget, access, espacio)));
   return (
     <div className="dashboard-grid">
       {results.map((result) => {
-        const entity = getEntity(result.widget.entity);
+        const entity = entidadDeAca(result.widget.entity, espacio);
         if (!entity) return null;
         if (result.kind === "metric") {
           return (
@@ -282,6 +288,7 @@ async function DashboardView({ view, userRole, access }: { view: ViewSpec; userR
         }
         if (result.kind === "breakdown") {
           const groupField = entity.fields.find((field) => field.key === result.widget.group_by);
+          if (!groupField) return null;
           const labels = Object.fromEntries((groupField?.options ?? []).map((option) => [option.key, option.label]));
           const maximum = Math.max(1, ...result.rows.map((row) => Number(row.count)));
           return (
@@ -327,7 +334,7 @@ export default async function NamedViewPage({
   if (!view || !["table", "kanban", "calendar", "dashboard"].includes(view.type)) notFound();
   const user = await requireViewAccess(view.key);
   const access = recordAccessForUser(user);
-  const entity = view.entity ? getEntity(view.entity) : null;
+  const entity = entidadDeAca(view.entity, user.spaceSlug);
   const canRead = entity ? hasPermission(user, entity.key, "read") : false;
   const canUpdate = entity ? hasPermission(user, entity.key, "update") : false;
   const canCreate = entity ? hasPermission(user, entity.key, "create") : false;
@@ -372,11 +379,11 @@ export default async function NamedViewPage({
           ))}
         </nav>
       )}
-      {view.type === "table" && !view.group_by && <TableView access={access} canRead={canRead} canUpdate={canUpdate} query={query} user={user} view={view} />}
-      {view.type === "table" && view.group_by && <GroupedListView access={access} canRead={canRead} canUpdate={canUpdate} query={query} user={user} view={view} />}
-      {view.type === "kanban" && <KanbanView access={access} canRead={canRead} canUpdate={canUpdate} view={view} />}
-      {view.type === "calendar" && <CalendarView access={access} canRead={canRead} canUpdate={canUpdate} month={firstParam(query.month)} view={view} />}
-      {view.type === "dashboard" && <DashboardView access={access} userRole={user.roleKey} view={view} />}
+      {view.type === "table" && !view.group_by && <TableView espacio={user.spaceSlug} access={access} canRead={canRead} canUpdate={canUpdate} query={query} user={user} view={view} />}
+      {view.type === "table" && view.group_by && <GroupedListView espacio={user.spaceSlug} access={access} canRead={canRead} canUpdate={canUpdate} query={query} user={user} view={view} />}
+      {view.type === "kanban" && <KanbanView espacio={user.spaceSlug} access={access} canRead={canRead} canUpdate={canUpdate} view={view} />}
+      {view.type === "calendar" && <CalendarView espacio={user.spaceSlug} access={access} canRead={canRead} canUpdate={canUpdate} month={firstParam(query.month)} view={view} />}
+      {view.type === "dashboard" && <DashboardView espacio={user.spaceSlug} access={access} userRole={user.roleKey} view={view} />}
     </>
   );
 }

@@ -158,7 +158,7 @@ export default async function ProcesosPage({ searchParams }: { searchParams: Pro
                     {familia.resumen && <p className="process-summary">{familia.resumen}</p>}
                     <div className="process-meta">
                       {familia.skill && <span className="badge accent">skill</span>}
-                      {familia.requisitos > 0 && <span className="badge">{familia.requisitos} requisitos</span>}
+                      {familia.requisitos > 0 && <span className="badge">{familia.requisitos} {familia.requisitos === 1 ? "requisito" : "requisitos"}</span>}
                       {familia.estado !== "publicado" && <span className="badge warn">{ESTADOS[familia.estado] ?? familia.estado}</span>}
                       {familia.ultimaIncompleta && <span className="badge warn" title="La última iteración no tiene imágenes adjuntas">última incompleta</span>}
                       <span>

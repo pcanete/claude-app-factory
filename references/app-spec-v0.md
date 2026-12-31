@@ -110,6 +110,11 @@ Opciones de un campo:
 - `default`: escalar compatible con el tipo.
 - `options`: arreglo de `{key,label}` para campos `enum`, y opcional para `tags`.
 - `help`: explicación para quien lo usa.
+- `spaces` (2.17.0): las direcciones cortas de los espacios que ven el campo; también vale en cada
+  opción de `options`. Sin declarar, lo ven todos. Es para una instalación que alojaba a una sola
+  organización y ahora aloja a otras: lo que era vocabulario de la primera —la lista de su gente, sus
+  productos— deja de aparecerles a las demás, en el panel y a sus agentes, sin tocar un solo dato. No
+  separa datos: eso lo hace la base. Un campo así no puede ser `required` ni el título.
 
 Un campo `tags` con `options` queda restringido a esos valores; sin `options` acepta etiquetas libres, siempre normalizadas a minúsculas y sin repetidos. Se filtra por contención, así que un registro coincide cuando tiene todas las etiquetas pedidas.
 

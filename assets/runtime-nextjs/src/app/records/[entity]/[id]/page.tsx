@@ -12,7 +12,7 @@ import { canAccessRelationshipOptions, hasPermission, requirePermission } from "
 import { formatDateTimeValue, formatFieldValue, formatValue } from "@/lib/presentation";
 import { camposDeLinea, entidadesHijas, repartirCampos, seEditaEnElLugar } from "@/lib/record-layout";
 import { getRecord, listRecords, relationshipOptions } from "@/lib/repository";
-import { getEntity, relationFields, runtimeSpec, type EntitySpec, type FieldSpec } from "@/lib/spec";
+import { entityForSpace, getEntity, relationFields, runtimeSpec, type EntitySpec, type FieldSpec } from "@/lib/spec";
 import type { RecordAccessContext } from "@/lib/record-access";
 import type { RuntimeUser } from "@/lib/auth-types";
 import { TextoLargo } from "@/components/texto-largo";
@@ -67,9 +67,10 @@ export default async function RecordDetailPage({
   searchParams: Promise<{ rule_error?: string; attachment_error?: string; attachment_success?: string }>;
 }) {
   const [{ entity: entityKey, id }, query] = await Promise.all([params, searchParams]);
-  const entity = getEntity(entityKey);
-  if (!entity) notFound();
-  const user = await requirePermission(entity.key, "read");
+  const declarada = getEntity(entityKey);
+  if (!declarada) notFound();
+  const user = await requirePermission(declarada.key, "read");
+  const entity = entityForSpace(declarada, user.spaceSlug);
   const access = recordAccessForUser(user);
   const canUpdate = hasPermission(user, entity.key, "update");
   const canDelete = hasPermission(user, entity.key, "delete");

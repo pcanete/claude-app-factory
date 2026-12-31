@@ -18,6 +18,8 @@ export type AgentPrincipal = {
   /** El espacio en el que opera, y el único que ve. */
   spaceId: string;
   spaceName: string;
+  /** Su dirección corta. Decide qué campos y opciones propios de un espacio se ven. */
+  spaceSlug?: string;
   scopes: string[];
   kind: "agent" | "user";
   /** Quién responde por esta credencial. Ausente sólo cuando `kind` es "user". */
@@ -36,6 +38,7 @@ type AgentRow = {
   owner_active: boolean | null;
   space_id: string;
   space_name: string;
+  space_slug: string;
 };
 
 function tokenHash(token: string) {
@@ -66,6 +69,7 @@ export async function authenticateAgentToken(token: string): Promise<AgentPrinci
       RETURNING a.id, a.name, a.role_key, a.scopes,
                 a.owner_user_id,
                 a.space_id, (SELECT name FROM app_space WHERE id = a.space_id) AS space_name,
+                (SELECT slug FROM app_space WHERE id = a.space_id) AS space_slug,
                 (SELECT m.role_key FROM app_membership m WHERE m.user_id = a.owner_user_id AND m.space_id = a.space_id) AS owner_role_key,
                 (SELECT m.active AND u.active FROM app_membership m JOIN app_user u ON u.id = m.user_id
                   WHERE m.user_id = a.owner_user_id AND m.space_id = a.space_id) AS owner_active`,
@@ -80,6 +84,7 @@ export async function authenticateAgentToken(token: string): Promise<AgentPrinci
     roleKey: row.role_key,
     spaceId: row.space_id,
     spaceName: row.space_name,
+    spaceSlug: row.space_slug,
     scopes: row.scopes,
     kind: "agent" as const,
     ownerUserId: row.owner_user_id,

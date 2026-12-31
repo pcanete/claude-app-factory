@@ -304,7 +304,7 @@ def plan_field_change(
             plan.warnings.append(f"Search index retained although the field is no longer searchable: {path}")
             plan.changes.append(f"Field removed from runtime search: {path}")
 
-    runtime_keys = {"label", "help"}
+    runtime_keys = {"label", "help", "spaces"}
     if any(old_field.get(key) != new_field.get(key) for key in runtime_keys):
         plan.changes.append(f"Field presentation updated: {path}")
 

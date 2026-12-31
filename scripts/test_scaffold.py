@@ -65,6 +65,23 @@ class ScaffoldTests(unittest.TestCase):
         errors = validate_spec(spec)
         self.assertTrue(any("reserved and not compiled" in error for error in errors))
 
+    def test_spaces_limit_fields_and_options(self) -> None:
+        def errores(**cambios: object) -> str:
+            spec = copy.deepcopy(self.spec)
+            campo = {"key": "propio", "label": "Propio", "type": "enum", "options": [
+                {"key": "a", "label": "A", "spaces": ["uno"]}, {"key": "otro", "label": "Otro"}]}
+            campo.update(cambios)
+            spec["entities"][0]["fields"].append(campo)
+            return "\n".join(validate_spec(spec))
+
+        self.assertEqual(errores(), "")
+        self.assertEqual(errores(spaces=["uno", "dos-tres"]), "")
+        self.assertIn("lowercase", errores(spaces=["Uno"]))
+        self.assertIn("non-empty array", errores(spaces=[]))
+        self.assertIn("cannot be required", errores(spaces=["uno"], required=True))
+        self.assertIn("default cannot be", errores(default="a"))
+        self.assertIn("for every space", errores(required=True, options=[{"key": "a", "label": "A", "spaces": ["uno"]}]))
+
     def test_invalid_enum_default_is_rejected(self) -> None:
         spec = copy.deepcopy(self.spec)
         spec["entities"][0]["fields"][3]["default"] = "unknown"
