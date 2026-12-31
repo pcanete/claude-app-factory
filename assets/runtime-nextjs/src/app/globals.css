@@ -828,6 +828,10 @@ tbody tr:hover { background: #1a1d25; }
 .order-file { display: grid; gap: 8px; align-content: start; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 .order-file img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
 .order-text { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; }
+.order-client { border-top: 1px solid var(--border); padding: 12px 0; }
+.order-client > p { margin: 0 0 6px; }
+.order-client-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.order-client-form .control { flex: 0 1 280px; }
 .order-link { overflow-wrap: anywhere; }
 .order-action { margin-top: 16px; }
 .space-switch { padding: 0 8px 12px; }

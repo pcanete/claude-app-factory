@@ -2,11 +2,13 @@
  * La puerta del cliente, sin base ni red: la firma del enlace, lo que se acepta en un pedido,
  * las opciones que salen de la web del cliente y la página. Importa los módulos reales.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { firmarEnlace, verificarEnlace } from "../src/platform/pedidos/enlace.ts";
 import { dentroDe, opcionesDeWordPress, textoPlano } from "../src/platform/pedidos/catalogo.ts";
 import { paginaDelPedido, paginaDePedidos } from "../src/platform/pedidos/pagina.ts";
+import { adjuntoValido, MAXIMO_POR_ADJUNTO } from "../src/platform/pedidos/adjuntos.ts";
+import { HUELLA, SUBIDAS } from "../src/platform/pedidos/guion.ts";
 import { textoDePedidosPorAtender } from "../src/platform/pedidos/aviso.ts";
 import { camposDePedidoATexto, camposDePedidoDeTexto, guiaDeProceso, respuestasDelPedido, validarDefinicion } from "../src/platform/processes/definition.ts";
 
@@ -69,6 +71,29 @@ const pide = {
   comprobar("pedido: un texto enorme no entra", !con("https://tienda.example/usados/x", { nota: "a".repeat(3001) }).valido);
 }
 
+// --- Los archivos que manda
+{
+  const huella = new Function(`${HUELLA};return huella`)();
+  const distintas = [0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 1000, 200_000].filter((largo) => {
+    const datos = randomBytes(largo);
+    const h = huella();
+    // De a partes, como lo lee el navegador: todas múltiplo de 64 menos la última.
+    for (let i = 0; i < largo; i += 64_000) h.suma(new Uint8Array(datos.subarray(i, i + 64_000)).buffer);
+    return h.fin() !== createHash("md5").update(datos).digest("hex");
+  });
+  comprobar("archivos: el MD5 del navegador es el de verdad", distintas.length === 0, `largos: ${distintas}`);
+  comprobar("archivos: el guion se entiende y no puede cerrar su etiqueta", Boolean(new Function("document", SUBIDAS)) && !SUBIDAS.includes("</"));
+  const con = (nombre, extra = {}) => adjuntoValido({ nombre, tamano: "10", md5: "A".repeat(32), ...extra });
+  comprobar("archivos: el tipo sale de la extensión", con("Foto.JPG", { tipo: "text/html" }).tipo === "image/jpeg" && con("x.svg").tipo === "image/svg+xml");
+  comprobar("archivos: el nombre no trae carpetas ni invierte el texto", con("../../a\\b\u202egpj.png").nombre === "bgpj.png", con("../../a\\b\u202egpj.png").nombre);
+  for (const malo of ["", "virus.exe", "pagina.html", "sin-extension", "x.constructor", "a.js"]) comprobar(`archivos: «${malo}» no se acepta`, "error" in con(malo));
+  comprobar("archivos: ni vacío, ni enorme, ni sin MD5", "error" in con("a.png", { tamano: "0" }) && "error" in con("a.png", { tamano: MAXIMO_POR_ADJUNTO + 1 }) && "error" in con("a.png", { md5: "x" }));
+  const conFotos = { titulo: "x", campos: [{ clave: "fotos", pregunta: "¿Fotos?", tipo: "archivos" }] };
+  const id = randomUUID();
+  comprobar("archivos: obligatorio es obligatorio, y los ids se leen", !respuestasDelPedido(conFotos, {}).valido && respuestasDelPedido(conFotos, { fotos: `${id},${id}` }).archivos.fotos.join() === id);
+  comprobar("archivos: lo que no es un id no pasa, ni once", !respuestasDelPedido(conFotos, { fotos: "../x" }).valido && !respuestasDelPedido(conFotos, { fotos: Array.from({ length: 11 }, () => randomUUID()).join() }).valido);
+}
+
 // --- Las opciones de la web del cliente
 {
   comprobar("catálogo: el título queda como texto", textoPlano("Pla <b>3300</b> &#8211; &amp; m&aacute;s &#8211;") === "Pla 3300 – & m&aacute;s", textoPlano("Pla <b>3300</b> &#8211; &amp; m&aacute;s &#8211;"));
@@ -90,20 +115,20 @@ const pide = {
   const veneno = `"><script>alert(1)</script><img src=x onerror='alert(2)'>`;
   const fecha = new Date();
   const lista = paginaDePedidos(marco, {
-    base: "/pedido/x", pide: { titulo: veneno, intro: veneno, campos: [...pide.campos, { clave: "t", pregunta: veneno, tipo: "texto" }] },
+    base: "/pedido/x", pide: { titulo: veneno, intro: veneno, campos: [...pide.campos, { clave: "t", pregunta: veneno, tipo: "texto" }, { clave: "fotos", pregunta: veneno, tipo: "archivos" }] }, subidos: { fotos: [{ id: veneno, nombre: veneno }] },
     opciones: { producto: [{ valor: veneno, titulo: veneno, imagen: veneno }] }, envio: "e",
     pedidos: [{ numero: 1, titulo: veneno, solicitante: veneno, estado: "listo", fecha }],
     valores: { producto: veneno, nota: veneno, t: veneno, _nombre: veneno }, errores: { producto: veneno, _general: veneno },
   });
-  const detalle = paginaDelPedido({ ...marco, titulo: veneno }, { base: "/pedido/x", error: veneno, escrito: `</textarea>${veneno}`, pedido: {
+  const detalle = paginaDelPedido({ ...marco, titulo: veneno }, { base: "/pedido/x", envio: veneno, subidos: [{ id: veneno, nombre: veneno }], error: veneno, escrito: `</textarea>${veneno}`, pedido: {
     numero: 1, titulo: veneno, solicitante: veneno, estado: "listo", fecha, datos: [{ pregunta: veneno, valor: veneno, enlace: true }],
-    mensajes: [{ mio: true, texto: veneno, fecha }], entrega: { texto: veneno, archivos: [{ id: "a", nombre: veneno, imagen: true, video: false, tamano: 1 }, { id: "b", nombre: veneno, imagen: false, video: true, tamano: 1 }] },
+    mensajes: [{ mio: true, texto: veneno, fecha, archivos: [veneno] }], entrega: { texto: veneno, archivos: [{ id: "a", nombre: veneno, imagen: true, video: false, tamano: 1 }, { id: "b", nombre: veneno, imagen: false, video: true, tamano: 1 }] },
   } });
   for (const [nombre, html] of [["la lista", lista], ["el detalle", detalle]]) {
     comprobar(`página: nada de lo que escribe un cliente se vuelve código en ${nombre}`, !html.includes("<script>alert") && !html.includes("<img src=x") && html.includes("&lt;script&gt;"));
     comprobar(`página: el único guion de ${nombre} lleva el nonce`, (html.match(/<script/g) ?? []).length === 1 && html.includes(`<script nonce="n">`));
   }
-  comprobar("página: un pedido cancelado no deja escribir", !paginaDelPedido(marco, { base: "/p", pedido: { numero: 1, titulo: "a", solicitante: "b", estado: "cancelado", fecha, datos: [], mensajes: [], entrega: null } }).includes("<form"));
+  comprobar("página: un pedido cancelado no deja escribir", !paginaDelPedido(marco, { base: "/p", envio: "e", pedido: { numero: 1, titulo: "a", solicitante: "b", estado: "cancelado", fecha, datos: [], mensajes: [], entrega: null } }).includes("<form"));
 }
 
 // --- El aviso y la regla de la entrega
@@ -111,7 +136,7 @@ const pide = {
   comprobar("aviso: cuenta por proceso", textoDePedidosPorAtender([{ proceso: "A", recibidos: 2, en_revision: 1 }, { proceso: "B", recibidos: 0, en_revision: 0 }]) === "A: 2 sin tomar y 1 para revisar");
   const herramientas = readFileSync("src/platform/pedidos/tools.ts", "utf8");
   comprobar("una IA no tiene con qué entregar, preguntarle al cliente ni cancelar",
-    !/entregarPedido|preguntarAlCliente|cancelarPedido|crearEnlace/.test(herramientas));
+    !/entregarPedido|preguntarAlCliente|cancelarPedido|crearEnlace|renovarEnlace|anularEnlace/.test(herramientas));
   const puerta = readFileSync("src/platform/pedidos/cliente.ts", "utf8") + readFileSync("src/app/pedido/[token]/[[...resto]]/route.ts", "utf8");
   comprobar("la puerta del cliente no usa el motor del equipo", !/pedidos\/motor|leerPedido|propuesta/.test(puerta));
 }

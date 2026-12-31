@@ -10,6 +10,8 @@
  */
 import type { Pide } from "@/platform/processes/definition";
 import type { Opcion } from "@/platform/pedidos/catalogo";
+import { EXTENSIONES } from "@/platform/pedidos/adjuntos";
+import { SUBIDAS } from "@/platform/pedidos/guion";
 
 class Crudo {
   readonly html: string;
@@ -54,7 +56,7 @@ function hoja(tema: Marco["tema"]) {
 *{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:760px;margin:0 auto;padding:32px 18px 72px}h1{font-size:clamp(26px,5vw,36px);line-height:1.15;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
 h2{font-size:19px;margin:0 0 14px}p{margin:0 0 12px}.s{color:var(--s)}.c{background:#fff;border:1px solid var(--b);border-radius:14px;padding:22px;margin-top:22px}
-a{color:inherit}.campo{margin-bottom:22px;border:0;padding:0;min-width:0}.campo>label,.campo>legend{display:block;font-weight:600;margin-bottom:8px;padding:0}
+a{color:inherit}.campo{margin:0 0 22px;border:0;padding:0;min-width:0}.campo>label,.campo>legend{display:block;font-weight:600;margin-bottom:8px;padding:0}
 input[type=text],input[type=url],input[type=search],textarea{width:100%;font:inherit;color:inherit;padding:12px 14px;border:1px solid #b9bec9;border-radius:10px;background:#fff}
 textarea{min-height:110px;resize:vertical}:focus-visible{outline:3px solid var(--p);outline-offset:2px}
 .b{display:inline-block;font:inherit;font-weight:600;border:0;border-radius:10px;padding:13px 22px;background:var(--p);color:var(--op);cursor:pointer;text-decoration:none}
@@ -70,28 +72,43 @@ ul.l small{display:block;color:var(--s);font-size:14px}.e{flex:none;font-size:13
 .e.listo{background:#d9f2e3;color:#11592f}.e.falta{background:#fdecc8;color:#6d4600}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:12px;margin-bottom:18px}
 .g a{display:block;border-radius:10px;overflow:hidden;border:1px solid var(--b);background:var(--f)}.g img{display:block;width:100%;height:auto}video{max-width:100%;border-radius:10px}.t{white-space:pre-wrap;overflow-wrap:anywhere}
 .caja{background:var(--f);border-radius:10px;padding:14px;margin-bottom:12px}.acc{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}dl{margin:0}dt{color:var(--s);font-size:14px}dd{margin:0 0 12px;overflow-wrap:anywhere}
-.m{border-radius:12px;padding:11px 14px;margin-bottom:10px;background:var(--f);max-width:88%}.m.mio{margin-left:auto;background:#e6eaf3}.m small{display:block;color:var(--s);margin-bottom:2px}.volver{display:inline-block;margin-bottom:18px;color:var(--s)}`;
+.m{border-radius:12px;padding:11px 14px;margin-bottom:10px;background:var(--f);max-width:88%}.m.mio{margin-left:auto;background:#e6eaf3}.m small{display:block;color:var(--s);margin-bottom:2px}.volver{display:inline-block;margin-bottom:18px;color:var(--s)}
+.ar{list-style:none;margin:0 0 10px;padding:0}.ar li{display:flex;gap:12px;justify-content:space-between;align-items:center;background:var(--f);border-radius:10px;padding:10px 14px;margin-bottom:8px}.ar span{overflow-wrap:anywhere;min-width:0}
+.ar small{flex:none;max-width:60%;color:var(--s)}.ar .mal small{color:#a31621}.ar button{font:inherit;border:0;background:none;color:var(--s);text-decoration:underline;cursor:pointer;padding:8px 0 8px 8px}
+.elige{position:relative;overflow:hidden}.elige input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:60px}.elige:focus-within{outline:3px solid var(--p);outline-offset:2px}.ayuda{font-size:14px;margin:8px 0 0}`;
 }
 
 /** Sólo mejora lo que ya anda sin esto: buscar, copiar, bajar todo y no mandar dos veces. */
 const GUION = `document.addEventListener("input",function(e){var b=e.target;if(!b.dataset||!b.dataset.filtra)return;
 var q=b.value.trim().toLowerCase();document.querySelectorAll("#"+b.dataset.filtra+" label").forEach(function(l){l.hidden=!!q&&l.textContent.toLowerCase().indexOf(q)<0})});
-document.addEventListener("submit",function(e){var b=e.target.querySelector("button");if(b){b.disabled=true;b.textContent="Enviando…"}});
+document.addEventListener("submit",function(e){var b=e.target.querySelector("button[type=submit]");if(b){b.disabled=true;b.textContent="Enviando…"}});
 window.addEventListener("pageshow",function(e){if(e.persisted)location.reload()});
 document.addEventListener("click",function(e){var b=e.target.closest("button[data-copia],button[data-baja]");if(!b)return;
 if(b.dataset.copia){navigator.clipboard.writeText(document.getElementById(b.dataset.copia).textContent).then(function(){b.textContent="Copiado"})}
 else{document.querySelectorAll("a[data-archivo]").forEach(function(a,i){setTimeout(function(){var x=document.createElement("a");x.href=a.href;x.download="";document.body.appendChild(x);x.click();x.remove()},i*700)})}});`;
 
 function documento(marco: Marco, cuerpo: Crudo) {
-  return `<!doctype html><html lang="${escapar(marco.idioma?.split("-")[0] ?? "es")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escapar(marco.titulo)}</title><style nonce="${marco.nonce}">${hoja(marco.tema)}</style></head><body><main>${cuerpo.html}</main><script nonce="${marco.nonce}">${GUION}</script></body></html>`;
+  return `<!doctype html><html lang="${escapar(marco.idioma?.split("-")[0] ?? "es")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escapar(marco.titulo)}</title><style nonce="${marco.nonce}">${hoja(marco.tema)}</style></head><body><main>${cuerpo.html}</main><script nonce="${marco.nonce}">${GUION}${SUBIDAS}</script></body></html>`;
 }
 
 const insignia = (estado: Estado) => h`<span class="e ${estado}">${ESTADOS[estado].nombre}</span>`;
 
-function campoHtml(campo: Pide["campos"][number], opciones: Opcion[], valores: Record<string, string>, error?: string) {
+export type Subido = { id: string; nombre: string };
+
+/** Elegir archivos: suben apenas se eligen y el formulario manda sus ids. */
+function subirHtml(campo: string, base: string, subidos: Subido[], rotulo: Parte, error?: string) {
+  return h`<fieldset class="campo" data-sube="${base}/archivos" data-campo="${campo}"><legend>${rotulo}</legend>
+<input type="hidden" name="${campo}" value="${subidos.map((s) => s.id).join(",")}">
+<ul class="ar" aria-live="polite">${subidos.map((s) => h`<li data-id="${s.id}"><span>${s.nombre}</span><small><button type="button" aria-label="Sacar ${s.nombre}">Sacar</button></small></li>`)}</ul>
+<label class="b o elige">Elegir archivos<input type="file" multiple accept="${EXTENSIONES}"></label>
+<p class="s ayuda">Fotos, videos, PDF o documentos. Hasta 10 archivos de 200 MB cada uno.</p>${error ? h`<p class="error" role="alert">${error}</p>` : ""}</fieldset>`;
+}
+
+function campoHtml(campo: Pide["campos"][number], base: string, opciones: Opcion[], valores: Record<string, string>, subidos: Subido[], error?: string) {
   const id = `c-${campo.clave}`;
   const valor = valores[campo.clave] ?? "";
   const rotulo = h`${campo.pregunta}${campo.requerido === false ? h` <span class="s">(opcional)</span>` : ""}`;
+  if (campo.tipo === "archivos") return subirHtml(campo.clave, base, subidos, rotulo, error);
   const falla = error ? h`<p class="error" id="${id}-e" role="alert">${error}</p>` : "";
   const describe = error ? h` aria-invalid="true" aria-describedby="${id}-e"` : "";
   if (opciones.length) {
@@ -112,6 +129,7 @@ export function paginaDePedidos(marco: Marco, entrada: {
   opciones: Record<string, Opcion[]>;
   pedidos: Resumen[];
   envio: string;
+  subidos?: Record<string, Subido[]>;
   valores?: Record<string, string>;
   errores?: Record<string, string>;
 }) {
@@ -121,7 +139,7 @@ export function paginaDePedidos(marco: Marco, entrada: {
 <form class="c" method="post" action="${base}" novalidate>
 ${conErrores ? h`<div class="aviso" role="alert">${errores._general ?? "Falta algo para poder mandarlo. Está marcado abajo."}</div>` : ""}
 <input type="hidden" name="_envio" value="${entrada.envio}">
-${pide.campos.map((c) => campoHtml(c, entrada.opciones[c.clave] ?? [], valores, errores[c.clave]))}
+${pide.campos.map((c) => campoHtml(c, base, entrada.opciones[c.clave] ?? [], valores, entrada.subidos?.[c.clave] ?? [], errores[c.clave]))}
 <div class="campo"><label for="c-nombre">¿Quién lo pide?</label><input id="c-nombre" type="text" name="_nombre" maxlength="120" autocomplete="name" value="${valores._nombre ?? ""}">${errores._nombre ? h`<p class="error" role="alert">${errores._nombre}</p>` : ""}</div>
 <button class="b" type="submit">Mandar el pedido</button></form>
 ${entrada.pedidos.length ? h`<section class="c"><h2>Los pedidos</h2><ul class="l">${entrada.pedidos.map((p) => h`<li><a href="${base}/${p.numero}"><span><b>${p.titulo}</b><small>N.º ${p.numero} · ${p.solicitante} · ${dia(p.fecha, marco.idioma)}</small></span>${insignia(p.estado)}</a></li>`)}</ul></section>` : ""}`);
@@ -129,11 +147,11 @@ ${entrada.pedidos.length ? h`<section class="c"><h2>Los pedidos</h2><ul class="l
 
 export type Detalle = Resumen & {
   datos: Array<{ pregunta: string; valor: string; enlace: boolean }>;
-  mensajes: Array<{ mio: boolean; texto: string; fecha: Date }>;
+  mensajes: Array<{ mio: boolean; texto: string; fecha: Date; archivos?: string[] }>;
   entrega: { texto: string; archivos: Array<{ id: string; nombre: string; imagen: boolean; video: boolean; tamano: number }> } | null;
 };
 
-export function paginaDelPedido(marco: Marco, entrada: { base: string; pedido: Detalle; error?: string; escrito?: string }) {
+export function paginaDelPedido(marco: Marco, entrada: { base: string; pedido: Detalle; envio: string; subidos?: Subido[]; error?: string; escrito?: string }) {
   const { base, pedido: p } = entrada;
   const url = `${base}/${p.numero}`;
   const archivo = (id: string) => `${url}/archivo/${id}`;
@@ -149,9 +167,10 @@ ${otros.map((a) => h`<p>${a.video ? h`<video controls preload="metadata" width="
 ${p.entrega.archivos.length > 1 ? h`<div class="acc"><button class="b" type="button" data-baja="1">Descargar todo</button></div>` : ""}
 ${p.entrega.texto ? h`<h2>El texto</h2><div class="caja t" id="texto">${p.entrega.texto}</div><button class="b o" type="button" data-copia="texto">Copiar el texto</button>` : ""}</section>` : ""}
 <section class="c"><h2>${listo ? "¿Querés cambiar algo?" : "Mensajes"}</h2>
-${p.mensajes.map((m) => h`<div class="m${m.mio ? " mio" : ""}"><small>${m.mio ? "Vos" : "Nosotros"} · ${dia(m.fecha, marco.idioma)}</small><div class="t">${m.texto}</div></div>`)}
+${p.mensajes.map((m) => h`<div class="m${m.mio ? " mio" : ""}"><small>${m.mio ? "Vos" : "Nosotros"} · ${dia(m.fecha, marco.idioma)}</small><div class="t">${m.texto}</div>${m.archivos?.length ? h`<small>Archivos: ${m.archivos.join(", ")}</small>` : ""}</div>`)}
 ${p.estado === "cancelado" ? "" : h`<form method="post" action="${url}" novalidate>${entrada.error ? h`<div class="aviso" role="alert">${entrada.error}</div>` : ""}
 <div class="campo"><label for="mensaje">${p.estado === "falta" ? "Tu respuesta" : listo ? "Contanos qué" : "Agregar algo"}</label><textarea id="mensaje" name="mensaje" maxlength="3000">${entrada.escrito ?? ""}</textarea></div>
+<input type="hidden" name="_envio" value="${entrada.envio}">${subirHtml("_mensaje", base, entrada.subidos ?? [], h`Archivos <span class="s">(opcional)</span>`)}
 <button class="b" type="submit">${p.estado === "falta" ? "Responder" : "Enviar"}</button></form>`}</section>
 <section class="c"><h2>Lo que pediste</h2><dl>${p.datos.map((d) => h`<dt>${d.pregunta}</dt><dd class="t">${d.enlace ? h`<a href="${d.valor}" target="_blank" rel="noopener noreferrer nofollow">${d.valor}</a>` : d.valor}</dd>`)}</dl></section>`);
 }

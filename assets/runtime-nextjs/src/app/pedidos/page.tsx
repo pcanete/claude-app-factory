@@ -30,14 +30,14 @@ export default async function PedidosPage() {
       ) : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Pedido</th><th>Estado</th><th>Proceso</th><th>Lo pidió</th><th>Lo tiene</th><th>Fecha</th></tr></thead>
+            <thead><tr><th>Pedido</th><th>Estado</th><th>Proceso</th><th>Cliente</th><th>Lo tiene</th><th>Fecha</th></tr></thead>
             <tbody>
               {pedidos.map((p) => (
                 <tr key={p.pedido}>
                   <td data-label="Pedido"><Link className="record-link" href={`/pedidos/${p.pedido}`}>{p.titulo}</Link> <span className="table-secondary">n.º {p.numero}</span></td>
                   <td data-label="Estado"><EstadoDePedidoBadge estado={p.estado} /></td>
                   <td data-label="Proceso">{p.proceso}</td>
-                  <td data-label="Lo pidió">{p.solicitante}</td>
+                  <td data-label="Cliente">{p.cliente || "—"} <span className="table-secondary">{p.solicitante}</span></td>
                   <td data-label="Lo tiene">{p.lo_tiene ?? "—"}</td>
                   <td data-label="Fecha">{fecha(p.pedido_el)}</td>
                 </tr>

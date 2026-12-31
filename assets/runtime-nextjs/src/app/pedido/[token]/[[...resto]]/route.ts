@@ -4,14 +4,18 @@ import { variablesDeTema } from "@/lib/theme";
 import { opcionesDelCampo } from "@/platform/pedidos/catalogo";
 import {
   abrirPuerta,
+  adjuntosDelFormulario,
   archivoDeLaPuerta,
+  CAMPO_DEL_MENSAJE,
   escribirEnPedido,
   hacerPedido,
   pedidoDeLaPuerta,
   pedidosDeLaPuerta,
+  prepararAdjunto,
   type Puerta,
 } from "@/platform/pedidos/cliente";
 import { enEspacio } from "@/platform/spaces/context";
+import { origenDelAlmacen } from "@/platform/storage/almacen";
 import { paginaCerrada, paginaDelPedido, paginaDePedidos } from "@/platform/pedidos/pagina";
 
 export const runtime = "nodejs";
@@ -25,6 +29,7 @@ export const maxDuration = 30;
  *
  *   GET  /pedido/<token>                        el formulario y la lista
  *   POST /pedido/<token>                        un pedido nuevo
+ *   POST /pedido/<token>/archivos               la dirección para subir un archivo
  *   GET  /pedido/<token>/<n>                    un pedido
  *   POST /pedido/<token>/<n>                    un mensaje del cliente
  *   GET  /pedido/<token>/<n>/archivo/<id>       un archivo entregado
@@ -46,7 +51,7 @@ function pagina(html: string, nonce: string, status = 200) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",
-      "Content-Security-Policy": `default-src 'none'; img-src ${imagenes}; media-src ${imagenes}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+      "Content-Security-Policy": `default-src 'none'; img-src ${imagenes}; media-src ${imagenes}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self' ${origenDelAlmacen() ?? ""}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       // La dirección es la llave: que no viaje a los sitios que se abren desde acá.
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
@@ -64,19 +69,20 @@ const irA = (ruta: string) => new Response(null, { status: 303, headers: { Locat
 const numeroDe = (valor: string | undefined) => (valor && /^[1-9]\d{0,8}$/.test(valor) ? Number(valor) : null);
 
 async function lista(puerta: Puerta, base: string, intento?: { valores: Record<string, string>; errores: Record<string, string> }) {
-  const [pedidos, opciones] = await Promise.all([
+  const [pedidos, formulario, opciones] = await Promise.all([
     pedidosDeLaPuerta(puerta),
+    adjuntosDelFormulario(puerta, intento?.valores ?? {}),
     Promise.all(puerta.pide.campos.map(async (c) => [c.clave, await opcionesDelCampo(c)] as const)),
   ]);
   const m = marco(puerta.pide.titulo);
-  return pagina(paginaDePedidos(m, { base, pide: puerta.pide, pedidos, opciones: Object.fromEntries(opciones), envio: randomUUID(), ...intento }), m.nonce, intento ? 422 : 200);
+  return pagina(paginaDePedidos(m, { base, pide: puerta.pide, pedidos, opciones: Object.fromEntries(opciones), envio: formulario.envio ?? randomUUID(), subidos: formulario.archivos, ...intento }), m.nonce, intento ? 422 : 200);
 }
 
-async function detalle(puerta: Puerta, base: string, numero: number, intento?: { error: string; escrito: string }) {
-  const pedido = await pedidoDeLaPuerta(puerta, numero);
+async function detalle(puerta: Puerta, base: string, numero: number, intento?: { error: string; escrito: string; valores: Record<string, string> }) {
+  const [pedido, formulario] = await Promise.all([pedidoDeLaPuerta(puerta, numero), adjuntosDelFormulario(puerta, intento?.valores ?? {})]);
   if (!pedido) return cerrada();
   const m = marco(puerta.pide.titulo);
-  return pagina(paginaDelPedido(m, { base, pedido, ...intento }), m.nonce, intento ? 422 : 200);
+  return pagina(paginaDelPedido(m, { base, pedido, envio: formulario.envio ?? randomUUID(), subidos: formulario.archivos[CAMPO_DEL_MENSAJE], error: intento?.error, escrito: intento?.escrito }), m.nonce, intento ? 422 : 200);
 }
 
 export async function GET(_request: Request, { params }: Contexto) {
@@ -130,8 +136,9 @@ async function recibir(request: Request, puerta: Puerta, token: string, resto: s
     const resultado = await hacerPedido(puerta, valores);
     return "numero" in resultado ? irA(`${base}/${resultado.numero}`) : lista(puerta, base, { valores, errores: resultado.errores });
   }
+  if (resto.length === 1 && resto[0] === "archivos") return Response.json(await prepararAdjunto(puerta, datos), { headers: { "Cache-Control": "no-store" } });
   const numero = numeroDe(resto[0]);
   if (!numero || resto.length !== 1) return cerrada();
-  const resultado = await escribirEnPedido(puerta, numero, datos.mensaje);
-  return resultado.ok ? irA(`${base}/${numero}`) : detalle(puerta, base, numero, { error: resultado.error ?? "No se pudo enviar.", escrito: String(datos.mensaje ?? "").slice(0, 3000) });
+  const resultado = await escribirEnPedido(puerta, numero, datos.mensaje, { envio: datos._envio, ids: datos[CAMPO_DEL_MENSAJE] });
+  return resultado.ok ? irA(`${base}/${numero}`) : detalle(puerta, base, numero, { error: resultado.error ?? "No se pudo enviar.", escrito: String(datos.mensaje ?? "").slice(0, 3000), valores: datos });
 }

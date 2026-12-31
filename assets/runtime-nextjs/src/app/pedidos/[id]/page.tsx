@@ -2,7 +2,7 @@ import Link from "@/components/enlace";
 import { notFound } from "next/navigation";
 import { Copiar } from "@/components/copiar";
 import { EstadoDePedidoBadge } from "@/components/estado-de-pedido";
-import { canManageUsers, hasPermission, requireUser } from "@/lib/auth";
+import { canDeliverOrders, hasPermission, requireUser } from "@/lib/auth";
 import { USER_SCOPES } from "@/platform/mcp/store";
 import { leerPedido, pedidosDisponibles } from "@/platform/pedidos/motor";
 import {
@@ -31,7 +31,9 @@ export default async function PedidoPage({ params, searchParams }: {
   } catch {
     notFound();
   }
-  const gestiona = canManageUsers(user);
+  const entrega = canDeliverOrders(user);
+  const nombreDe = new Map(p.archivos_del_cliente.map((a) => [a.id, a.nombre]));
+  const delCliente = (id: string) => `/pedidos/${p.pedido}/archivo/${id}`;
   const abierto = p.estado !== "entregado" && p.estado !== "cancelado";
   const pedirselo = `Hacé el pedido n.º ${p.numero} de «${p.proceso}» (${p.pedido}).`;
   const elegidos = new Set(p.propuesta?.archivos ?? []);
@@ -42,7 +44,7 @@ export default async function PedidoPage({ params, searchParams }: {
         <div>
           <p className="eyebrow"><Link className="record-link" href="/pedidos">Pedidos</Link> · <Link className="record-link" href={`/procesos/${p.familia}`}>{p.proceso}</Link></p>
           <h1>{p.titulo}</h1>
-          <p className="subtitle"><EstadoDePedidoBadge estado={p.estado} /> N.º {p.numero} · lo pidió {p.solicitante}, {momento(p.pedido_el)}{p.lo_tiene ? ` · lo tiene ${p.lo_tiene}` : ""}</p>
+          <p className="subtitle"><EstadoDePedidoBadge estado={p.estado} /> N.º {p.numero} · lo pidió {p.solicitante}{p.cliente ? `, de ${p.cliente}` : ""}, {momento(p.pedido_el)}{p.lo_tiene ? ` · lo tiene ${p.lo_tiene}` : ""}</p>
         </div>
         {p.estado === "recibido" && (
           <div className="header-actions"><form action={tomarPedidoAction}>{oculto}<button className="button secondary" type="submit">Tomarlo</button></form></div>
@@ -79,11 +81,11 @@ export default async function PedidoPage({ params, searchParams }: {
               <span className="field-label">Texto para el cliente</span>
               <textarea className="control" defaultValue={p.propuesta?.texto ?? ""} maxLength={8000} name="texto" rows={10} />
             </label>
-            {gestiona
+            {entrega
               ? <div className="form-actions"><button className="button" type="submit">Entregar al cliente</button></div>
-              : <p className="field-help">Lo entrega quien administra.</p>}
+              : <p className="field-help">Lo entrega alguien con permiso para entregar pedidos.</p>}
           </form>
-          {gestiona && (
+          {entrega && (
             <form action={rehacerPedidoAction} className="form-card order-action">
               {oculto}
               <label className="field full"><span className="field-label">¿Hay que cambiar algo antes?</span>
@@ -120,6 +122,20 @@ export default async function PedidoPage({ params, searchParams }: {
               : <span className="order-text">{dato.valor}</span>}</li>
           ))}
         </ul>
+        {p.archivos_del_cliente.length > 0 && (
+          <>
+            <p className="subtitle">Los archivos que mandó</p>
+            <div className="order-files">
+              {p.archivos_del_cliente.map((archivo) => (
+                <a className="order-file" href={delCliente(archivo.id)} key={archivo.id}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- archivo privado, servido con permisos */}
+                  {/^image\/(jpeg|png|webp|gif|avif|svg)/.test(archivo.tipo) && <img alt="" loading="lazy" src={delCliente(archivo.id)} />}
+                  <span>{archivo.nombre}<span className="table-secondary"> {archivo.pregunta ?? "en un mensaje"}</span></span>
+                </a>
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="work-section">
@@ -128,11 +144,12 @@ export default async function PedidoPage({ params, searchParams }: {
           <ul className="case-list">
             {p.mensajes.map((m, i) => (
               <li key={i}><strong>{m.quien}</strong> <span className="table-secondary">{momento(m.fecha)}{m.de === "interno" ? " · nota interna, el cliente no la ve" : ""}</span>
-                <span className="order-text">{m.texto}</span></li>
+                <span className="order-text">{m.texto}</span>
+                {m.archivos.map((id) => <a className="record-link" href={delCliente(id)} key={id}>{nombreDe.get(id)} </a>)}</li>
             ))}
           </ul>
         )}
-        {gestiona && abierto && (
+        {entrega && abierto && (
           <form action={preguntarAlClienteAction} className="form-card order-action">
             {oculto}
             <label className="field full"><span className="field-label">Preguntarle algo al cliente</span>
@@ -141,7 +158,7 @@ export default async function PedidoPage({ params, searchParams }: {
             <div className="form-actions"><button className="button secondary" type="submit">Enviar la pregunta</button></div>
           </form>
         )}
-        {gestiona && abierto && (
+        {entrega && abierto && (
           <details className="case-cancel order-action">
             <summary>Cancelar el pedido</summary>
             <form action={cancelarPedidoAction}>

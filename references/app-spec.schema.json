@@ -774,7 +774,8 @@
             "enum": [
               "manage_users",
               "view_audit",
-              "view_rules"
+              "view_rules",
+              "deliver_orders"
             ]
           },
           "uniqueItems": true

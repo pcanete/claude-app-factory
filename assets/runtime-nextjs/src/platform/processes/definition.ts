@@ -82,8 +82,8 @@ export type Definicion = {
   pide?: Pide;
 };
 
-export type TipoDeCampo = "texto" | "texto_largo" | "enlace";
-export const TIPOS_DE_CAMPO: readonly TipoDeCampo[] = ["texto", "texto_largo", "enlace"];
+export type TipoDeCampo = "texto" | "texto_largo" | "enlace" | "archivos";
+export const TIPOS_DE_CAMPO: readonly TipoDeCampo[] = ["texto", "texto_largo", "enlace", "archivos"];
 
 /** Un dato que el cliente completa en su pedido, dicho como se lo pregunta. */
 export type CampoDePedido = {
@@ -273,7 +273,7 @@ export function validarDefinicion(valor: unknown): { ok: true; definicion: Defin
 // ---------------------------------------------------------------------------------------
 
 const MAXIMO_DE_CAMPOS = 12;
-const LARGO_MAXIMO: Record<TipoDeCampo, number> = { texto: 300, texto_largo: 3000, enlace: 1000 };
+const LARGO_MAXIMO: Record<Exclude<TipoDeCampo, "archivos">, number> = { texto: 300, texto_largo: 3000, enlace: 1000 };
 
 function esHttps(valor: unknown): valor is string {
   if (typeof valor !== "string") return false;
@@ -310,15 +310,36 @@ function erroresDePide(valor: unknown): string[] {
   return errores;
 }
 
+/** Cuántos archivos admite cada campo que los pide. */
+export const ADJUNTOS_POR_CAMPO = 10;
+const ID_DE_ARCHIVO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** «id,id,id», como lo manda la página del cliente. */
+export function idsDeArchivos(crudo: unknown): { ids: string[]; error: string | null } {
+  const ids = typeof crudo === "string" ? [...new Set(crudo.toLowerCase().split(",").filter(Boolean))] : [];
+  if (ids.length > ADJUNTOS_POR_CAMPO) return { ids: [], error: `Son demasiados: hasta ${ADJUNTOS_POR_CAMPO} archivos.` };
+  if (ids.some((id) => !ID_DE_ARCHIVO.test(id))) return { ids: [], error: "Hubo un problema con los archivos. Subilos de nuevo." };
+  return { ids, error: null };
+}
+
 /**
  * Lo que mandó el cliente, contra lo que pide el proceso. Sólo pasan los campos declarados:
- * lo demás se descarta. Los errores están dichos para el cliente, no para el equipo.
+ * lo demás se descarta. Los errores están dichos para el cliente, no para el equipo. De los
+ * archivos vienen los ids; que existan y sean de ese formulario lo comprueba `cliente.ts`.
  */
 export function respuestasDelPedido(pide: Pide, valores: Record<string, unknown>) {
   const datos: Record<string, string> = {};
+  const archivos: Record<string, string[]> = {};
   const errores: Record<string, string> = {};
   for (const campo of pide.campos) {
     const crudo = valores[campo.clave];
+    if (campo.tipo === "archivos") {
+      const { ids, error } = idsDeArchivos(crudo);
+      if (error) errores[campo.clave] = error;
+      else if (ids.length) archivos[campo.clave] = ids;
+      else if (campo.requerido !== false) errores[campo.clave] = "Falta subir al menos un archivo.";
+      continue;
+    }
     const valor = typeof crudo === "string" ? crudo.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim() : "";
     if (!valor) {
       if (campo.requerido !== false) errores[campo.clave] = campo.catalogo ? "Elegí una opción o pegá el enlace." : "Falta completar esto.";
@@ -349,7 +370,7 @@ export function respuestasDelPedido(pide: Pide, valores: Record<string, unknown>
     }
     datos[campo.clave] = valor;
   }
-  return { datos, errores, valido: Object.keys(errores).length === 0 };
+  return { datos, archivos, errores, valido: Object.keys(errores).length === 0 };
 }
 
 /** «clave | pregunta | tipo | opcional | empieza con | catálogo», una línea por dato. */
@@ -801,7 +822,7 @@ export function guiaDeProceso(entrada: {
       "",
       "## 5. Si te lo pidió un cliente",
       "",
-      "Este proceso recibe pedidos. Miralos con ver_pedidos, tomá el que vas a hacer con tomar_pedido y usá sus datos para empezar. Cuando la iteración esté registrada y con lo producido guardado, presentalo con presentar_pedido, eligiendo qué archivos son para el cliente. El cliente no recibe nada hasta que una persona lo aprueba en el panel.",
+      "Este proceso recibe pedidos. Miralos con ver_pedidos, tomá el que vas a hacer con tomar_pedido y usá sus datos para empezar; lo que haya mandado el cliente viene en «archivos_del_cliente», con una dirección para bajarlo. Cuando la iteración esté registrada y con lo producido guardado, presentalo con presentar_pedido, eligiendo qué archivos son para el cliente. El cliente no recibe nada hasta que una persona lo aprueba en el panel.",
     );
   }
 

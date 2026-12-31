@@ -84,7 +84,7 @@ export function FichaForm({ familia, nombre, proceso, cancelarHref, dueno }: {
             <label className="field full">
               <span className="field-label">Qué le pide al cliente</span>
               <textarea className="control mono" defaultValue={camposDePedidoATexto(proceso?.pide?.campos)} name="pide_campos" placeholder={"maquina | ¿De qué máquina? | enlace | obligatorio | https://ejemplo.com/usados/\ncomentario | ¿Algo que quieras destacar? | texto_largo | opcional"} rows={4} />
-              <span className="field-help">Una línea por dato: clave | pregunta | tipo | obligatorio u opcional. Tipos: texto, texto_largo, enlace. A un enlace se le puede agregar | de qué dirección tiene que ser | la API de WordPress con las opciones, para elegir con foto.</span>
+              <span className="field-help">Una línea por dato: clave | pregunta | tipo | obligatorio u opcional. Tipos: texto, texto_largo, enlace, archivos (fotos, videos o documentos que sube el cliente). A un enlace se le puede agregar | de qué dirección tiene que ser | la API de WordPress con las opciones, para elegir con foto.</span>
             </label>
           </>
         )}
