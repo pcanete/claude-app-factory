@@ -6,6 +6,7 @@
  */
 import { generatedPermissions } from "../src/generated/permissions.ts";
 import { agentEntities, agentHasPermission, requireAgentPermission } from "../src/platform/mcp/access.ts";
+import { connectionEnvVar, connectionSlug, nombreCorto } from "../src/platform/mcp/connection.ts";
 import { entityForSpace, runtimeSpec } from "../src/lib/spec.ts";
 
 let fallos = 0;
@@ -63,6 +64,11 @@ comprobar("sin saber el espacio, tampoco", claves(entityForSpace(entidad, undefi
 comprobar("la definición original no se toca", claves(entidad) === "nombre,de_uno,tipo" && opciones(entidad) === "a,otro");
 const comun = { ...entidad, fields: [entidad.fields[0]] };
 comprobar("sin marcas, es la misma entidad", entityForSpace(comun, "dos") === comun);
+
+const clave = runtimeSpec.app.key.replace(/_/g, "-");
+comprobar("el primer espacio conserva el nombre de conexión de siempre", connectionSlug("Mi Agénte") === `${clave}-mi-agente`);
+comprobar("otro espacio lleva el suyo, sin la clave interna", connectionSlug("Mi Agénte", "dos") === `${nombreCorto()}-dos-mi-agente`);
+comprobar("la variable sale del mismo nombre", connectionEnvVar("x", "dos").endsWith("_DOS_X_TOKEN"));
 
 console.log(`${total - fallos} de ${total} bien`);
 if (fallos) process.exit(1);
