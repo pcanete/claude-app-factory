@@ -43,9 +43,9 @@ RULE_VALUE_OPERATORS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "
 RULE_STATE_OPERATORS = {"is_empty", "is_not_empty", "changed", "not_changed"}
 # Capacidades administrativas: se declaran por rol en vez de inferirse de que un
 # rol tenga todos los permisos sobre todas las entidades.
-PLATFORM_VERSION = "2.15.0"
+PLATFORM_VERSION = "2.16.0"
 
-CAPABILITIES = {"manage_users", "view_audit", "view_rules"}
+CAPABILITIES = {"manage_users", "view_audit", "view_rules", "deliver_orders"}
 SYSTEM_FIELDS = {"id", "created_at", "updated_at"}
 CORE_TABLES = {"app_role", "app_user", "app_audit_log", "app_import_batch", "app_attachment"}
 MIME_PATTERN = re.compile(r"^[a-z0-9.+-]+/(?:\*|[a-z0-9.+-]+)$")

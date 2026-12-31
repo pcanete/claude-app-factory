@@ -2,6 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { createHash, randomUUID } from "node:crypto";
 import { generatedCapabilities } from "@/generated/permissions";
+import type { Capability } from "@/lib/auth";
 import {
   contentTypeAllowed,
   countAttachments,
@@ -156,16 +157,18 @@ export function relacionDeDueno() {
   return relacion ? { clave: relacion.key, etiqueta: relacion.label, entidad: relacion.target } : null;
 }
 
-function rolesQueAdministran() {
+function rolesCon(capacidad: Capability) {
   if (!generatedCapabilities) return [];
   return Object.entries(generatedCapabilities)
-    .filter(([, capacidades]) => (capacidades as readonly string[]).includes("manage_users"))
+    .filter(([, capacidades]) => (capacidades as readonly string[]).includes(capacidad))
     .map(([rol]) => rol);
 }
 
 export type Identidad = {
   persona: string;
   administra: boolean;
+  /** Puede contestarle y entregarle a un cliente, sin administrar lo demás. */
+  entrega: boolean;
   access: RecordAccessContext | undefined;
 };
 
@@ -179,10 +182,12 @@ export function identidad(agent: AgentPrincipal): Identidad {
     throw new Error("Esta credencial no tiene una persona que responda por ella. Pedile a quien administra que le asigne una.");
   }
   const roles = agent.kind === "user" ? [agent.roleKey] : [...new Set([agent.roleKey, agent.ownerRoleKey ?? agent.roleKey])];
-  const administradores = rolesQueAdministran();
+  const administradores = rolesCon("manage_users");
+  const entregan = rolesCon("deliver_orders");
   return {
     persona,
     administra: roles.every((rol) => administradores.includes(rol)),
+    entrega: roles.every((rol) => administradores.includes(rol) || entregan.includes(rol)),
     access: recordAccessForAgent(agent),
   };
 }
@@ -195,6 +200,10 @@ export function exigirAlcance(agent: AgentPrincipal, alcance: "records:read" | "
 
 export function exigirQueAdministre(quien: Identidad) {
   if (!quien.administra) throw new Error("Esto lo hace quien administra.");
+}
+
+export function exigirQueEntregue(quien: Identidad) {
+  if (!quien.entrega) throw new Error("Esto lo hace quien administra o quien tiene permiso para entregar pedidos.");
 }
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
@@ -1476,7 +1485,7 @@ export async function borrarProceso(agent: AgentPrincipal, familia: string) {
         await recordAuditEvent(client, { ...autoria(escritura), entityKey: "iteracion", recordId: idIteracion, action: "delete", changes: { before: it, attachments: adjuntos, stored: guardados, source: "panel:procesos" } });
       }
       const idProceso = String(proceso.id);
-      await soltarPedidosDelProceso(client, idProceso);
+      soltadas.push(...await soltarPedidosDelProceso(client, idProceso));
       await deleteRecord("proceso", idProceso, client, quien.access);
       await recordAuditEvent(client, { ...autoria(escritura), entityKey: "proceso", recordId: idProceso, action: "delete", changes: { before: proceso, source: "panel:procesos" } });
     }

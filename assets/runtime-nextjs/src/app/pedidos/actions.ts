@@ -9,8 +9,10 @@ import {
   cancelarPedido,
   crearEnlace,
   entregarPedido,
+  nombrarCliente,
   preguntarAlCliente,
   rehacerPedido,
+  renovarEnlace,
   tomarPedido,
 } from "@/platform/pedidos/motor";
 
@@ -39,11 +41,19 @@ const alPedido = (formData: FormData) => `/pedidos/${encodeURIComponent(texto(fo
 const alProceso = (formData: FormData) => `/procesos/${encodeURIComponent(texto(formData, "familia"))}`;
 
 export async function crearEnlaceAction(formData: FormData) {
-  await hacer(alProceso(formData), (quien) => crearEnlace(quien, texto(formData, "familia")));
+  await hacer(alProceso(formData), (quien) => crearEnlace(quien, texto(formData, "familia"), texto(formData, "cliente")));
 }
 
 export async function anularEnlaceAction(formData: FormData) {
-  await hacer(alProceso(formData), (quien) => anularEnlace(quien, texto(formData, "familia")));
+  await hacer(alProceso(formData), (quien) => anularEnlace(quien, texto(formData, "familia"), texto(formData, "destino")));
+}
+
+export async function renovarEnlaceAction(formData: FormData) {
+  await hacer(alProceso(formData), (quien) => renovarEnlace(quien, texto(formData, "familia"), texto(formData, "destino")));
+}
+
+export async function nombrarClienteAction(formData: FormData) {
+  await hacer(alProceso(formData), (quien) => nombrarCliente(quien, texto(formData, "familia"), texto(formData, "destino"), texto(formData, "cliente")));
 }
 
 export async function tomarPedidoAction(formData: FormData) {

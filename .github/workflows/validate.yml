@@ -152,7 +152,7 @@ jobs:
       # lo que escribe un cliente se vuelva código en la página.
       - name: Client order links are signed and their page escapes everything
         working-directory: /tmp/reference-app
-        run: node --experimental-strip-types scripts/test-pedidos.mjs
+        run: node --experimental-strip-types --import ./scripts/alias-register.mjs scripts/test-pedidos.mjs
       # El tablero mide con la bitácora: un error acá hace que se mejore la etapa equivocada.
       - name: Build the generated application
         working-directory: /tmp/reference-app
@@ -247,7 +247,7 @@ jobs:
       # procesos, que la aplicación de referencia no tiene: va en otra, con su propia base.
       - name: Generate an application with processes
         run: |
-          python -c "import json; s = json.load(open('references/example-maintenance.app-spec.json', encoding='utf-8')); s['blocks'] = ['procesos']; json.dump(s, open('/tmp/process.app-spec.json', 'w', encoding='utf-8'))"
+          python -c "import json; s = json.load(open('references/example-maintenance.app-spec.json', encoding='utf-8')); s['blocks'] = ['procesos']; s['roles'][1]['capabilities'] = ['deliver_orders']; json.dump(s, open('/tmp/process.app-spec.json', 'w', encoding='utf-8'))"
           python scripts/scaffold_app.py --spec /tmp/process.app-spec.json --output /tmp/process-app
           cd /tmp/process-app && pnpm install --frozen-lockfile --prefer-offline && pnpm typecheck
       - name: Client orders stay isolated and nothing is delivered without a person (against PostgreSQL)

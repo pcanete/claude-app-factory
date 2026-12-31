@@ -34,6 +34,12 @@ export function almacenConfigurado() {
   return configuracion() !== null;
 }
 
+/** De dónde es el almacén, para que la página del cliente pueda subirle archivos. */
+export function origenDelAlmacen() {
+  const config = configuracion();
+  return config ? new URL(config.origen).origin : null;
+}
+
 function exigir() {
   const config = configuracion();
   if (!config) throw new Error("Esta aplicación no tiene almacén configurado.");

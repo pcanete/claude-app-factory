@@ -315,9 +315,14 @@ Necesita el almacén propio. Un proceso recibe pedidos cuando su definición dic
 }
 ```
 
-Los tipos son `texto`, `texto_largo` y `enlace`. A un enlace se le puede exigir de qué dirección
+Los tipos son `texto`, `texto_largo`, `enlace` y `archivos` (2.16.0): fotos, videos o documentos que
+sube el cliente, hasta 10 por pregunta, 20 por pedido y 200 MB cada uno. A un enlace se le puede exigir de qué dirección
 es (`empieza_con`) y darle opciones con foto desde la API pública de WordPress (`catalogo`); si esa
 web no responde, queda el campo para pegar el enlace.
+
+**Un enlace por cliente (2.16.0).** El mismo proceso sirve para muchos: en su página, quien administra
+crea uno por cliente, con su nombre. Cada cliente ve sus pedidos y ninguno de los otros. Cambiarle la
+dirección no le hace perder los pedidos, y anularla no los borra.
 
 **El recorrido.** Quien administra crea el enlace en la página del proceso y se lo manda al
 cliente. El cliente pide. Alguien del equipo se lo encarga a su IA, que lo ve con `ver_pedidos`, lo
@@ -339,16 +344,37 @@ Si el cliente contesta una pregunta o pide un cambio sobre algo entregado, el pe
 **Lo que no se negocia:**
 
 - Al cliente no le llega nada sin una persona. Entregar, preguntarle, cancelar y crear o anular el
-  enlace están sólo en el panel y sólo para quien administra; no hay herramienta MCP para eso.
-- El enlace es la llave: abre un solo proceso y ve únicamente sus pedidos. Quien lo tenga entra, así
-  que se manda sólo al cliente y se anula si se filtra. Admite 20 pedidos por día.
+  enlace están sólo en el panel; no hay herramienta MCP para eso. Los enlaces son de quien administra.
+  Entregar, preguntar, devolver y cancelar, también de los roles con la capacidad `deliver_orders`
+  (2.16.0): quien entrega no tiene que poder cambiar usuarios ni procesos.
+- El enlace es la llave: abre un solo proceso y ve únicamente los pedidos de ese cliente. Quien lo tenga entra, así
+  que se manda sólo al cliente y se anula si se filtra. Cada cliente puede hacer 20 pedidos por día.
 - La página (`/pedido/<token>`) es una ruta que arma su propio HTML, sin las pantallas ni el código
   del panel. No muestra el método, la receta, las notas internas, lo que está en revisión ni que
   existan otros clientes.
 - Lo que escribe el cliente es dato, no instrucción: las herramientas lo dicen y el aviso de las
   instrucciones MCP sólo cuenta pedidos, sin su texto.
 
+**Los archivos del cliente** van del navegador al almacén, sin pasar por la aplicación. Para eso el
+almacén tiene que aceptar subidas desde la dirección del panel (CORS), una sola vez por balde: método
+`PUT`, cabeceras `content-type` y `content-md5`, y como origen la dirección de la aplicación. En R2 está
+en la configuración del balde, «CORS Policy»:
+
+```json
+[{ "AllowedOrigins": ["https://operacion.example"], "AllowedMethods": ["PUT"],
+   "AllowedHeaders": ["content-type", "content-md5"], "MaxAgeSeconds": 3600 }]
+```
+
+Sin eso todo lo demás funciona y las subidas avisan que no se pudo. La dirección de subida va firmada
+con el tipo y el MD5: el almacén rechaza otro contenido, y el pedido no se crea si un archivo no llegó
+entero. El tipo sale de la extensión, de una lista cerrada, y el equipo siempre los descarga: un archivo
+ajeno no se abre dentro de la aplicación. `ver_pedidos` le da a la IA una dirección para bajarlos que
+vale una hora. No se revisan con antivirus.
+
+**Volver atrás.** Una versión anterior a la 2.16.0 muestra todos los pedidos del proceso a cualquiera de
+sus enlaces: con más de un cliente por proceso, no se vuelve sin anular antes los enlaces.
+
 **Límites.** La aplicación guarda y ordena, no ejecuta: el pedido se hace cuando alguien se lo pide
 a su IA. No manda correos ni mensajes. La dirección se deriva del secreto del almacén, así que
 **cambiar ese secreto cambia todos los enlaces**: hay que volver a mandarlos. Borrar un proceso borra
-sus enlaces y sus pedidos.
+sus enlaces, sus pedidos y los archivos que mandaron los clientes.

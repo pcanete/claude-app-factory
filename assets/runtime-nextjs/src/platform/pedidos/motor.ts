@@ -6,22 +6,24 @@ import { getRecord, listRecords } from "@/lib/repository";
 import { applicationUrl } from "@/platform/auth/config";
 import type { AgentPrincipal } from "@/platform/mcp/store";
 import { familiaDe, nombreDeFamilia, validarDefinicion } from "@/platform/processes/definition";
-import { autoria, cargarFamilia, exigirAlcance, exigirQueAdministre, identidad, motorDisponible, nombresDePersonas, type Identidad } from "@/platform/processes/engine";
-import { almacenConfigurado, claveDeEnlaces } from "@/platform/storage/almacen";
+import { autoria, cargarFamilia, exigirAlcance, exigirQueAdministre, exigirQueEntregue, identidad, motorDisponible, nombresDePersonas, type Identidad } from "@/platform/processes/engine";
+import { almacenConfigurado, claveDeEnlaces, direccionDeDescarga } from "@/platform/storage/almacen";
 import { archivosDelRegistro } from "@/platform/storage/archivos";
 import { firmarEnlace } from "@/platform/pedidos/enlace";
 import {
-  anularEnlaces,
+  adjuntosDelPedido,
+  cambiarDireccion,
   cambiarEstado,
   cuentaPorProceso,
-  enlaceVigente,
+  destinosDelProceso,
   guardarEntrega,
   guardarPropuesta,
-  insertarEnlace,
+  insertarDestino,
   insertarMensaje,
   mensajesDelPedido,
   pedidoPorId,
   pedidosDeProcesos,
+  renombrarDestino,
   type EstadoDePedido,
   type Pedido,
 } from "@/platform/pedidos/store";
@@ -55,39 +57,74 @@ async function auditar(escritura: Escritura, proceso: string, accion: string, de
 
 const direccion = (id: string) => `${applicationUrl()}/pedido/${firmarEnlace(claveDeEnlaces(), id)}`;
 
-/** La dirección vigente para el cliente, sólo para quien administra. */
-export async function enlaceDelProceso(agent: AgentPrincipal, proceso: string) {
-  if (!pedidosDisponibles() || !identidad(agent).administra) return null;
-  const enlace = await enlaceVigente(proceso);
-  return enlace ? { url: direccion(enlace.id), desde: enlace.created_at } : null;
+/** Los clientes que tienen (o tuvieron) un enlace a este proceso, sólo para quien administra. */
+export async function clientesDelProceso(agent: AgentPrincipal, proceso: string) {
+  if (!pedidosDisponibles() || !identidad(agent).administra) return [];
+  return (await destinosDelProceso(proceso)).map(({ enlace, ...cliente }) => ({ ...cliente, url: enlace ? direccion(enlace) : null }));
 }
 
-export async function crearEnlace(agent: AgentPrincipal, familia: string) {
+function nombreDeCliente(nombre: string) {
+  const limpio = nombre.replace(/\s+/g, " ").trim();
+  if (!limpio) throw new Error("Falta el nombre del cliente.");
+  if (limpio.length > 120) throw new Error("El nombre es demasiado largo: hasta 120 caracteres.");
+  return limpio;
+}
+
+/** Quien administra cambia algo de los enlaces de un proceso, con su auditoría. */
+async function sobreEnlaces(agent: AgentPrincipal, familia: string, accion: string, detalle: Record<string, unknown>, cambio: (client: PoolClient, proceso: string, quien: Identidad) => Promise<void>, recibe = false) {
   exigirPedidos();
   exigirAlcance(agent, "records:write");
   const { quien, actual, definicion } = await cargarFamilia(agent, familia);
   exigirQueAdministre(quien);
-  if (actual.estado === "retirado") throw new Error("Está retirado: reactivalo antes de darle un enlace al cliente.");
-  if (!definicion.pide) throw new Error("Primero decí qué le pide al cliente: editá el proceso y completá esa parte.");
+  if (recibe && actual.estado === "retirado") throw new Error("Está retirado: reactivalo antes de darle un enlace al cliente.");
+  if (recibe && !definicion.pide) throw new Error("Primero decí qué le pide al cliente: editá el proceso y completá esa parte.");
   const proceso = String(actual.id);
   await withTransaction(async (client) => {
-    await insertarEnlace(client, proceso, quien.persona);
-    await auditar({ agent, quien, client }, proceso, "crear_enlace");
+    await cambio(client, proceso, quien);
+    await auditar({ agent, quien, client }, proceso, accion, detalle);
   });
-  return { mensaje: "El enlace está listo. Quien lo tenga puede pedir y ver los pedidos de este proceso, sin usuario: mandáselo sólo al cliente." };
 }
 
-export async function anularEnlace(agent: AgentPrincipal, familia: string) {
-  exigirPedidos();
-  exigirAlcance(agent, "records:write");
-  const { quien, actual } = await cargarFamilia(agent, familia);
-  exigirQueAdministre(quien);
-  const proceso = String(actual.id);
-  await withTransaction(async (client) => {
-    if (!(await anularEnlaces(client, proceso))) throw new Error("Este proceso no tiene un enlace vigente.");
-    await auditar({ agent, quien, client }, proceso, "anular_enlace");
+const DESTINO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_ES = "Ese cliente no es de este proceso.";
+const YA_ESTA = "Ya hay un cliente con ese nombre en este proceso.";
+function exigirDestino(destino: string) {
+  if (!DESTINO.test(destino)) throw new Error(NO_ES);
+}
+
+export async function crearEnlace(agent: AgentPrincipal, familia: string, cliente: string) {
+  const nombre = nombreDeCliente(cliente);
+  await sobreEnlaces(agent, familia, "crear_enlace", { cliente: nombre }, async (client, proceso, quien) => {
+    if (!(await insertarDestino(client, proceso, nombre, quien.persona))) throw new Error(YA_ESTA);
+  }, true);
+  return { mensaje: `El enlace de ${nombre} está listo. Quien lo tenga puede pedir y ver los pedidos de ${nombre}, sin usuario: mandáselo sólo a ellos.` };
+}
+
+/** Otra dirección para el mismo cliente: la anterior deja de abrir y sus pedidos siguen. */
+export async function renovarEnlace(agent: AgentPrincipal, familia: string, destino: string) {
+  exigirDestino(destino);
+  await sobreEnlaces(agent, familia, "renovar_enlace", { destino }, async (client, proceso, quien) => {
+    if (!(await cambiarDireccion(client, proceso, destino, quien.persona, true))) throw new Error(NO_ES);
+  }, true);
+  return { mensaje: "Tiene una dirección nueva y ve los mismos pedidos. La anterior dejó de funcionar: mandale la nueva." };
+}
+
+export async function anularEnlace(agent: AgentPrincipal, familia: string, destino: string) {
+  exigirDestino(destino);
+  await sobreEnlaces(agent, familia, "anular_enlace", { destino }, async (client, proceso, quien) => {
+    if (!(await cambiarDireccion(client, proceso, destino, quien.persona, false))) throw new Error("Ese cliente no tiene un enlace vigente.");
   });
-  return { mensaje: "El enlace dejó de funcionar. Los pedidos siguen acá; si creás otro, el cliente los vuelve a ver." };
+  return { mensaje: "El enlace dejó de funcionar. Los pedidos siguen acá; si le das otro, el cliente los vuelve a ver." };
+}
+
+export async function nombrarCliente(agent: AgentPrincipal, familia: string, destino: string, cliente: string) {
+  exigirDestino(destino);
+  const nombre = nombreDeCliente(cliente);
+  await sobreEnlaces(agent, familia, "nombrar_cliente", { destino, cliente: nombre }, async (client, proceso) => {
+    const hecho = await renombrarDestino(client, proceso, destino, nombre);
+    if (!hecho) throw new Error(hecho === null ? NO_ES : YA_ESTA);
+  });
+  return { mensaje: "Nombre guardado." };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -113,6 +150,7 @@ export async function listarPedidos(agent: AgentPrincipal, opciones: { proceso?:
     pedido: p.id,
     numero: p.numero,
     proceso: procesos.get(p.proceso_id)?.nombre ?? "",
+    cliente: p.cliente,
     titulo: p.titulo,
     solicitante: p.solicitante,
     estado: p.estado,
@@ -138,8 +176,9 @@ export async function leerPedido(agent: AgentPrincipal, id: string) {
   const quien = identidad(agent);
   const { pedido, proceso } = await pedidoALaVista(id, quien);
   // Lo entregado puede ser de una iteración anterior a la que se está revisando.
-  const [mensajes, archivos, anteriores] = await Promise.all([
+  const [mensajes, mandados, archivos, anteriores] = await Promise.all([
     mensajesDelPedido(pedido.id, true),
+    adjuntosDelPedido(pedido.id),
     pedido.iteracion_id ? archivosDelRegistro("iteracion", pedido.iteracion_id) : [],
     pedido.entrega ? archivosDelRegistro("iteracion", pedido.entrega.iteracion) : [],
   ]);
@@ -152,6 +191,7 @@ export async function leerPedido(agent: AgentPrincipal, id: string) {
     numero: pedido.numero,
     proceso: nombreDeFamilia(proceso.nombre),
     familia: familiaDe(proceso),
+    cliente: pedido.cliente,
     titulo: pedido.titulo,
     solicitante: pedido.solicitante,
     estado: pedido.estado,
@@ -159,7 +199,8 @@ export async function leerPedido(agent: AgentPrincipal, id: string) {
     pedido_el: pedido.created_at,
     entregado_el: pedido.entregado_at,
     datos: Object.entries(pedido.datos).map(([clave, valor]) => ({ clave, pregunta: preguntas.get(clave) ?? clave, valor })),
-    mensajes: mensajes.map((m) => ({ de: m.de, quien: m.de === "cliente" ? pedido.solicitante : (m.autor && nombres.get(m.autor)) || "Equipo", texto: m.texto, fecha: m.created_at })),
+    mensajes: mensajes.map((m) => ({ de: m.de, quien: m.de === "cliente" ? pedido.solicitante : (m.autor && nombres.get(m.autor)) || "Equipo", texto: m.texto, fecha: m.created_at, archivos: mandados.filter((a) => a.message_id === m.id).map((a) => a.id) })),
+    archivos_del_cliente: mandados.map((a) => ({ ...visible(a), pregunta: a.message_id ? null : preguntas.get(a.campo) ?? a.campo })),
     iteracion: pedido.iteracion_id,
     propuesta: pedido.propuesta,
     entrega: pedido.entrega,
@@ -167,6 +208,14 @@ export async function leerPedido(agent: AgentPrincipal, id: string) {
     archivos: archivos.map(visible),
     entregados: anteriores.filter((a) => pedido.entrega!.archivos.includes(a.id)).map(visible),
   };
+}
+
+/** La dirección para bajar lo que mandó el cliente en un pedido que está a la vista de quien pide. */
+export async function bajarDelCliente(agent: AgentPrincipal, id: string, segundos: number) {
+  exigirPedidos();
+  exigirAlcance(agent, "records:read");
+  const { pedido } = await pedidoALaVista(id, identidad(agent));
+  return new Map((await adjuntosDelPedido(pedido.id)).map((a) => [a.id, direccionDeDescarga(a.object_key, { nombre: a.original_name, tipo: a.content_type }, segundos)]));
 }
 
 /**
@@ -209,7 +258,6 @@ async function sobrePedido<T>(agent: AgentPrincipal, id: string, accion: string,
 
 export async function tomarPedido(agent: AgentPrincipal, id: string) {
   await sobrePedido(agent, id, "tomar", ["recibido"], ({ client, quien }, pedido) => cambiarEstado(client, pedido.id, "en_curso", quien.persona));
-  return leerPedido(agent, id);
 }
 
 /** Los archivos elegidos, si todos están guardados en esa iteración. */
@@ -239,7 +287,7 @@ export async function presentarPedido(agent: AgentPrincipal, id: string, entrada
 }
 
 // ---------------------------------------------------------------------------------------
-// Decidir: sólo desde el panel, y sólo quien administra
+// Decidir: sólo desde el panel, y sólo quien administra o tiene permiso para entregar
 // ---------------------------------------------------------------------------------------
 
 function mensajeValido(texto: string, que: string) {
@@ -251,7 +299,7 @@ function mensajeValido(texto: string, que: string) {
 
 function decidir<T>(agent: AgentPrincipal, id: string, accion: string, desde: readonly EstadoDePedido[], cambio: (e: Escritura, pedido: Pedido) => Promise<T>) {
   return sobrePedido(agent, id, accion, desde, (escritura, pedido) => {
-    exigirQueAdministre(escritura.quien);
+    exigirQueEntregue(escritura.quien);
     return cambio(escritura, pedido);
   });
 }

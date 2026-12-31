@@ -60,6 +60,7 @@ Toda entidad tiene que definir sus permisos de forma explícita. El compilador r
 | `manage_users` | Invitar, desactivar y reasignar usuarios de la aplicación |
 | `view_audit` | Leer la auditoría |
 | `view_rules` | Revisar el conjunto de reglas compilado |
+| `deliver_orders` | Contestarle a un cliente y entregarle su pedido, sin administrar la aplicación. Quien tiene `manage_users` ya puede |
 
 Las capacidades son opcionales pero recomendadas. Cuando al menos un rol las declara, esa declaración manda y algún rol tiene que tener `manage_users`. Cuando ningún rol las declara, el runtime cae en una heurística heredada —cualquier rol que tenga `list`, `read` y `delete` sobre *todas* las entidades hereda las tres capacidades— y el reporte del build lo registra como un control pendiente antes de producción. Esa heurística le concede la administración a roles que nadie declaró como administradores: mejor declarar las capacidades.
 

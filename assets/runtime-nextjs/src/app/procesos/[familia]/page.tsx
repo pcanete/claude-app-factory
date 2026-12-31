@@ -8,9 +8,9 @@ import { borrarIteracionAction, borrarProcesoAction, borrarProducidoAction, reac
 import { canManageUsers, hasPermission, requireUser } from "@/lib/auth";
 import { USER_SCOPES } from "@/platform/mcp/store";
 import { iteracionesDeProceso, motorDisponible, relacionDeDueno, type Iteracion } from "@/platform/processes/engine";
-import { anularEnlaceAction, crearEnlaceAction } from "@/app/pedidos/actions";
+import { ClientesDelProceso } from "@/components/clientes-del-proceso";
 import { EstadoDePedidoBadge } from "@/components/estado-de-pedido";
-import { enlaceDelProceso, listarPedidos } from "@/platform/pedidos/motor";
+import { clientesDelProceso, listarPedidos } from "@/platform/pedidos/motor";
 import { almacenConfigurado } from "@/platform/storage/almacen";
 
 export const dynamic = "force-dynamic";
@@ -125,9 +125,9 @@ export default async function ProcesoPage({
   const relacion = relacionDeDueno();
   const gestiona = canManageUsers(user);
   const almacen = almacenConfigurado();
-  const [enlace, pedidos] = almacen && datos.pide
-    ? await Promise.all([gestiona ? enlaceDelProceso(persona, datos.proceso) : null, listarPedidos(persona, { proceso: familia, cerrados: true })])
-    : [null, []];
+  const [clientes, pedidos] = almacen && datos.pide
+    ? await Promise.all([gestiona ? clientesDelProceso(persona, datos.proceso) : [], listarPedidos(persona, { proceso: familia, cerrados: true })])
+    : [[], []];
   const retirado = datos.estado === "retirado";
   const ficha = datos.ficha;
   const filtros = {
@@ -294,34 +294,13 @@ export default async function ProcesoPage({
 
       {almacen && datos.pide && (
         <section className="work-section">
-          <h2>Pedidos del cliente{pedidos.length ? ` · ${pedidos.length}` : ""}</h2>
+          <h2>Pedidos de clientes{pedidos.length ? ` · ${pedidos.length}` : ""}</h2>
           <p className="subtitle">Le pide: {datos.pide.campos.map((c) => c.pregunta).join(" · ")}</p>
-          {gestiona && (enlace ? (
-            <>
-              <div className="sheet-ask">
-                <span><span className="table-secondary">Enlace para el cliente:</span> <a className="record-link order-link" href={enlace.url} rel="noreferrer" target="_blank">{enlace.url}</a></span>
-                <Copiar texto={enlace.url} />
-              </div>
-              <details className="case-cancel order-action">
-                <summary>Anular el enlace</summary>
-                <form action={anularEnlaceAction}>
-                  <input name="familia" type="hidden" value={familia} />
-                  <button className="button danger" type="submit">Anular</button>
-                  <span className="field-help">Deja de funcionar en el acto. Los pedidos no se borran.</span>
-                </form>
-              </details>
-            </>
-          ) : !retirado && (
-            <form action={crearEnlaceAction}>
-              <input name="familia" type="hidden" value={familia} />
-              <button className="button secondary" type="submit">Crear el enlace para el cliente</button>
-              <span className="field-help"> Quien lo tenga puede pedir y ver los pedidos de este proceso, sin usuario. Nunca ve el método ni las notas.</span>
-            </form>
-          ))}
+          {gestiona && <ClientesDelProceso clientes={clientes} familia={familia} retirado={retirado} />}
           {pedidos.length > 0 && (
             <ul className="case-list">
               {pedidos.slice(0, 10).map((p) => (
-                <li key={p.pedido}><Link className="record-link" href={`/pedidos/${p.pedido}`}>{p.titulo}</Link> <EstadoDePedidoBadge estado={p.estado} /> <span className="table-secondary">n.º {p.numero} · {p.solicitante} · {fecha(p.pedido_el)}</span></li>
+                <li key={p.pedido}><Link className="record-link" href={`/pedidos/${p.pedido}`}>{p.titulo}</Link> <EstadoDePedidoBadge estado={p.estado} /> <span className="table-secondary">n.º {p.numero} · {p.cliente ? `${p.cliente} · ` : ""}{p.solicitante} · {fecha(p.pedido_el)}</span></li>
               ))}
             </ul>
           )}

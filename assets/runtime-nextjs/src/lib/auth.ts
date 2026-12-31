@@ -218,7 +218,7 @@ export function canAccessRelationshipOptions(user: RuntimeUser, entity: EntitySp
   );
 }
 
-export type Capability = "manage_users" | "view_audit" | "view_rules";
+export type Capability = "manage_users" | "view_audit" | "view_rules" | "deliver_orders";
 
 /**
  * Administración explícita: la AppSpec declara qué rol administra usuarios, ve la
@@ -256,6 +256,11 @@ export async function requireAuditAccess() {
   const user = await requireUser();
   if (!canViewAudit(user)) redirect("/forbidden");
   return user;
+}
+
+/** Contestarle y entregarle a un cliente lo que pidió. Quien administra siempre puede. */
+export function canDeliverOrders(user: RuntimeUser) {
+  return canManageUsers(user) || hasCapability(user, "deliver_orders");
 }
 
 export function canManageUsers(user: RuntimeUser) {
