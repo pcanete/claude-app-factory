@@ -20,6 +20,7 @@ from scaffold_app import (
     compile_registry,
     compile_report,
     database_object_name,
+    needs_search_index,
     sql_default,
     sql_identifier,
     sql_string,
@@ -294,9 +295,11 @@ def plan_field_change(
     old_searchable = old_field.get("searchable", False)
     new_searchable = new_field.get("searchable", False)
     if old_searchable != new_searchable:
-        if new_searchable:
+        if needs_search_index(new_field):
             plan.sql.append(compile_search_index(entity_key, field_key))
             plan.changes.append(f"Search index added: {path}")
+        elif new_searchable:
+            plan.changes.append(f"Field added to runtime search: {path}")
         else:
             plan.warnings.append(f"Search index retained although the field is no longer searchable: {path}")
             plan.changes.append(f"Field removed from runtime search: {path}")
@@ -372,7 +375,7 @@ def plan_existing_entity(
             )
         if field_spec["type"] == "tags":
             plan.sql.extend(compile_tags_statements(entity_key, field_spec))
-        elif field_spec.get("searchable"):
+        elif needs_search_index(field_spec):
             plan.sql.append(compile_search_index(entity_key, field_key))
         plan.changes.append(f"Field added: {path}")
     for field_key in sorted(old_fields.keys() & new_fields.keys()):
@@ -473,7 +476,7 @@ def plan_evolution(old_spec: dict[str, Any], new_spec: dict[str, Any]) -> Evolut
             if relationship["type"] == "belongs_to":
                 plan.sql.extend(compile_relationship(entity_key, relationship, add_column=False))
         for field_spec in entity["fields"]:
-            if field_spec.get("searchable"):
+            if needs_search_index(field_spec):
                 plan.sql.append(compile_search_index(entity_key, field_spec["key"]))
 
     plan_keyed_runtime_changes(plan, "View", old_spec["views"], new_spec["views"])
